@@ -1,6 +1,6 @@
 // 装備から自機の性能を計算する
 import { PLAYER } from '../config.js';
-import { BASES, itemStats, affixValue, implicitValues, MODULE_SLOTS } from '../data/parts.js';
+import { BASES, itemStats, affixValue, implicitValues, MODULE_SLOTS, rarityIndex } from '../data/parts.js';
 import { FRAMES, SKILLS } from '../data/frames.js';
 
 /**
@@ -54,7 +54,8 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
   } else {
     main.range *= 1 + a('range');
   }
-  if (main.splash) main.splash *= 1 + a('splashRadius');
+  const blastMul = uniques.has('bigBlast') ? 1.5 : 1;
+  if (main.splash) main.splash *= (1 + a('splashRadius')) * blastMul;
   if (!main.melee) {
     main.pellets = (main.pellets ?? 1) + extra.pellets;
     main.pierce = (main.pierce ?? 0) + extra.pierce;
@@ -64,7 +65,7 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
   if (sub && sub.mode !== 'drone') sub.cooldown *= Math.max(0.4, 1 - a('subCooldown'));
   if (sub) {
     sub.damage *= 1 + a('subDamage');
-    if (sub.splash) sub.splash *= 1 + a('splashRadius');
+    if (sub.splash) sub.splash *= (1 + a('splashRadius')) * blastMul;
   }
   const drones = (sub?.mode === 'drone' ? sub.count : 0) + extra.drones;
 
@@ -111,6 +112,9 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
     hover: !!legs.hover,
     respawnCut: (bonus.respawnCut ?? 0) + a('respawn'),
     uniques,
+    // 武器の見た目の豪華さ（レア度 0〜5）
+    mainRarity: mainItem ? rarityIndex(mainItem.rarity) : 0,
+    subRarity: eq.sub ? rarityIndex(eq.sub.rarity) : 0,
     look: {
       main: main.look,
       sub: sub?.look ?? null,

@@ -5,7 +5,7 @@ import { Player } from './player.js';
 import { ENEMY_CLASSES, overlap } from './enemies.js';
 import { Turret } from './turrets.js';
 import { threatMods } from '../run/run.js';
-import { Effects } from './effects.js';
+import { Effects, RARITY_GLOW, rainbow } from './effects.js';
 import { drawBackground, drawBase } from './stageArt.js';
 import { drawText } from '../gfx/font.js';
 
@@ -211,6 +211,7 @@ export class Battle {
 
   /** 範囲爆発（自機の副武器・固有効果） */
   explodeAt(x, y, radius, damage, calcFor, slow = 0) {
+    const hits = [];
     if (slow) {
       // EMP：青い衝撃波
       this.fx.spark(x, y, 24, '#7fe8ff', 160);
@@ -224,7 +225,9 @@ export class Battle {
       if (Math.hypot(dx, dy) > radius) continue;
       e.hit(calcFor(damage, e), { vx: 0, vy: 0, blast: true });
       if (slow) e.slowTime = Math.max(e.slowTime ?? 0, slow);
+      hits.push(e);
     }
+    return hits;
   }
 
   healBase(amount) {
@@ -263,6 +266,7 @@ export class Battle {
     }
     this.spawnQueue.sort((a, b) => a.at - b.at);
     this.timer = 0;
+    if (this.lo.uniques.has('energySurge')) this.energy += 15;
     this.onEvent('wave', { wave: this.waveIndex + 1, total: this.totalWaves });
   }
 
@@ -299,6 +303,7 @@ export class Battle {
       },
       playing && (melee ? this.#meleeTargets().length > 0 : inRange(p.range)),
     );
+    this.#updatePlayerSpecials(dt, playing);
     this.#updateSubWeapon(dt, input, playing && p.alive && inRange(260));
     this.#updateSkill(dt, input, playing);
     this.#updateBarrier(dt);
@@ -322,6 +327,8 @@ export class Battle {
         this.credits += Math.round(e.d.energy * (this.opts.runMode ? 0.5 : 2) * this.lo.creditGain * eliteMul * this.threat.credits * (this.opts.creditMul ?? 1));
         if (e.type === 'boss') this.cores++;
         if (this.lo.uniques.has('shieldOnKill')) p.addShield(8);
+        if (this.lo.uniques.has('leech') && p.alive) p.hp = Math.min(this.lo.maxHp, p.hp + 3);
+        if (this.lo.uniques.has('frenzy')) this.buffs.frenzy = 3;
         this.#rollDrop(e);
         this.fx.explode(e.x, e.y);
         if (e.w > 25) this.fx.explode(e.x + 8, e.y - 4);
@@ -384,7 +391,7 @@ export class Battle {
         const tg = targets[i % Math.max(1, targets.length)] ?? null;
         this.fireFriendly({
           kind: 'missile', x: ox, y: oy, vx: p.facing * 40 + (i - (sub.count - 1) / 2) * 25, vy: -90 - Math.random() * 30, speed: sub.count > 3 ? 190 : 170, target: tg,
-          damage: sub.damage, attr: sub.attr, splash: sub.splash, life: 3, fromPlayer: true, small: sub.count > 3,
+          damage: sub.damage, attr: sub.attr, splash: sub.splash, life: 3, fromPlayer: true, small: sub.count > 3, rarity: this.lo.subRarity, isSub: true,
         });
       }
     } else {
@@ -396,7 +403,7 @@ export class Battle {
       const g = heavy ? 320 : 260;
       this.fireFriendly({
         kind: 'grenade', look: sub.look, x: ox, y: oy, gravity: g, vx: (tx - ox) / time, vy: (ty - oy - 0.5 * g * time * time) / time,
-        damage: sub.damage, attr: sub.attr, splash: sub.splash, slow: sub.slow, life: 3, fromPlayer: true,
+        damage: sub.damage, attr: sub.attr, splash: sub.splash, slow: sub.slow, life: 3, fromPlayer: true, rarity: this.lo.subRarity, isSub: true,
       });
     }
   }
@@ -422,7 +429,7 @@ export class Battle {
       const a = Math.atan2(target.e.y - d.y, target.e.x - d.x);
       this.fireFriendly({
         x: d.x, y: d.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, damage: sub?.damage ?? 8, attr: 'energy',
-        life: 0.8, fromPlayer: true, color: '#7fe8ff',
+        life: 0.8, fromPlayer: true, color: '#7fe8ff', rarity: sub ? this.lo.subRarity : 0, isSub: true,
       });
     }
   }
@@ -444,11 +451,14 @@ export class Battle {
       const crit = Math.random() < this.lo.crit + (this.buffs.focus > 0 ? 0.5 : 0);
       e.hit(this.#playerCalc({ ...b, crit }, e), { vx: p.facing, vy: 1 });
       this.stats.hits++;
+      this.#onPlayerHit(e, { ...b, crit, main: true }, e.x, e.y);
+      this.fx.rarityHit(e.x, e.y, this.lo.mainRarity, crit);
       this.fx.spark(e.x, e.y, crit ? 10 : 6, b.attr === 'energy' ? '#a8f0ff' : '#ffe9a8', 100);
     }
     if (b.armorPierce && targets.length) this.fx.shake(2, 0.1);
     this.slashes ??= [];
-    this.slashes.push({ x: p.x, y: p.y - 16, facing: p.facing, reach: this.lo.main.range, life: 0.14, color: b.attr === 'energy' ? '#7fe8ff' : '#ffd44d' });
+    const r = this.lo.mainRarity;
+    this.slashes.push({ x: p.x, y: p.y - 16, facing: p.facing, reach: this.lo.main.range, life: 0.14 + (r >= 4 ? 0.06 : 0), max: 0.14 + (r >= 4 ? 0.06 : 0), rarity: r, color: r >= 2 ? RARITY_GLOW[r] : b.attr === 'energy' ? '#7fe8ff' : '#ffd44d' });
   }
 
   // ---------- 固有スキル ----------
@@ -483,6 +493,7 @@ export class Battle {
     const p = this.player;
     const sk = this.lo.skill;
     p.skillTimer = sk.cooldown;
+    if (this.lo.uniques.has('subOnSkill')) p.subTimer = 0;
     this.onEvent('skill', { name: sk.name });
     if (sk.key === 'repair') {
       this.healBase(20);
@@ -592,7 +603,7 @@ export class Battle {
   #rollDrop(e) {
     const cls = e.type === 'boss' ? 'boss' : e.d.class;
     const ilvl = Math.max(1, (this.opts.depth ?? 0) + this.waveIndex + 1) + this.threat.ilvl;
-    const rarityBoost = this.threat.rarityBoost + (e.elite ? 1 : 0);
+    const rarityBoost = this.threat.rarityBoost + (e.elite ? 1 : 0) + (this.lo.uniques.has('treasure') ? 0.6 : 0);
     if (cls === 'boss') {
       for (let i = 0; i < DROP.bossCount; i++) {
         this.#spawnPickup(e.x + (i - 0.5) * 20, e.y - 10, generateItem(Math.random, { ilvl: ilvl + 1, minRarity: DROP.bossMinRarity, rarityBoost }));
@@ -644,10 +655,103 @@ export class Battle {
     if (lo.executeLow && e.hp < e.maxHp * 0.3) mul *= 1 + lo.executeLow;
     if (lo.eliteDamage && (e.elite || e.type === 'boss')) mul *= 1 + lo.eliteDamage;
     if (lo.uniques.has('lastStand') && this.baseHp < this.baseMaxHp / 2) mul *= 1.4;
+    const p = this.player;
+    if (lo.uniques.has('airShot') && !p.onGround) mul *= 1.25;
+    if (lo.uniques.has('overcharge') && p.shield >= lo.maxShield - 0.01) mul *= 1.2;
     return (cls) => {
       const attr = ATTR_MUL[b.attr]?.[cls] ?? 1;
       return b.damage * mul * (b.armorPierce ? Math.max(1, attr) : attr); // パイルバンカーは相性の不利を受けない
     };
+  }
+
+  /** 自機の攻撃が当たったときの固有効果（凍結・即撃破・連鎖・クリティカル爆発） */
+  #onPlayerHit(e, b, x, y, fromBlast = false) {
+    const u = this.lo.uniques;
+    if (u.has('chill') && !e.dead && Math.random() < 0.2) {
+      e.slowTime = Math.max(e.slowTime ?? 0, 2);
+      this.fx.spark(e.x, e.y - 4, 5, '#c8f8ff', 50);
+    }
+    if (u.has('executioner') && !e.dead && e.type !== 'boss' && e.hp < e.maxHp * 0.15) {
+      e.hp = 0;
+      e.dead = true;
+      this.fx.spark(e.x, e.y, 10, '#ff4d6d', 110);
+    }
+    if (fromBlast || !b.main) return;
+    if (u.has('chain') && Math.random() < 0.3) {
+      let best = null;
+      for (const o of this.enemies) {
+        if (o === e || o.dead || o.x > VIEW_W) continue;
+        const d = Math.hypot(o.x - x, o.y - y);
+        if (d < 80 && (!best || d < best.d)) best = { o, d };
+      }
+      if (best) {
+        best.o.hit(this.#playerCalc({ ...b, damage: b.damage * 0.5, crit: false, attr: 'energy' }, best.o), { vx: 1, vy: 0 });
+        this.fx.bolt(x, y, best.o.x, best.o.y);
+        this.fx.spark(best.o.x, best.o.y, 4, '#a8f0ff');
+      }
+    }
+    if (u.has('critBlast') && b.crit) {
+      this.explodeAt(x, y, 24, b.damage * 0.8, (dmg, en) => this.#playerCalc({ ...b, damage: dmg, crit: false, attr: 'blast' }, en));
+      this.fx.ring(x, y, 22, '#ffd44d', 0.25);
+    }
+  }
+
+  /** レア度の高い副武器の爆発に光の輪を重ねる */
+  #blastFx(b) {
+    const r = b.rarity ?? 0;
+    if (r < 3) return;
+    const c = r === 5 ? 'rainbow' : RARITY_GLOW[r];
+    this.fx.ring(b.x, Math.min(b.y, GROUND_Y - 2), (b.splash ?? 20) * 0.9, c, 0.3);
+    if (r === 5) for (let i = 0; i < 16; i++) this.fx.glow(b.x, Math.min(b.y, GROUND_Y - 2), null, { speed: 70, life: 0.6, rainbow: true, twinkle: true });
+  }
+
+  /** レジェンダリー：火の粉を散らす。ユニーク：虹色の光の粒を振りまく */
+  #bulletParticles(b, dt) {
+    const sp = Math.hypot(b.vx, b.vy) || 1;
+    const back = { vx: (-b.vx / sp) * 12, vy: (-b.vy / sp) * 12 };
+    if (b.rarity === 4) {
+      if (Math.random() < dt * 30) this.fx.glow(b.x, b.y, Math.random() < 0.5 ? '#ff9d2e' : '#ffd44d', { ...back, speed: 10, life: 0.3, g: 40 });
+    } else if (Math.random() < dt * 70) {
+      this.fx.glow(b.x, b.y, null, { ...back, speed: 14, life: 0.45, rainbow: true, twinkle: true, size: Math.random() < 0.25 ? 2 : 1 });
+    }
+  }
+
+  /** 着地の衝撃波・回避の反撃弾・レア武器の輝き */
+  #updatePlayerSpecials(dt, playing) {
+    const p = this.player;
+    const u = this.lo.uniques;
+    if (p.landed) {
+      if (u.has('landShock') && playing && p.alive) {
+        const power = Math.min(1.6, p.landed / 300);
+        this.explodeAt(p.x, GROUND_Y - 4, 34, 30 * power * this.lo.dmgMul, (dmg, en) => dmg * (ATTR_MUL.blast?.[en.d.class] ?? 1));
+        this.fx.ring(p.x, GROUND_Y - 2, 34, '#ffd44d', 0.3);
+        this.fx.shake(2, 0.12);
+      }
+      p.landed = 0;
+    }
+    if (p.counterShots > 0 && p.alive) {
+      const tg = this.enemies.filter((e) => !e.dead && e.x < VIEW_W).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      for (let i = 0; i < p.counterShots && tg; i++) {
+        const a = Math.atan2(tg.y - (p.y - 14), tg.x - p.x) + (i - 1) * 0.12;
+        this.fireFriendly({ x: p.x, y: p.y - 14, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, damage: this.lo.main.damage * 0.8, attr: 'energy', life: 1, fromPlayer: true, color: '#a8f0ff', rarity: 3 });
+      }
+      p.counterShots = 0;
+    }
+    if (p.endured > 0) {
+      p.endured = 0;
+      this.fx.ring(p.x, p.y - 12, 26, '#ffffff', 0.4);
+      this.fx.spark(p.x, p.y - 12, 14, '#ffe14d', 120);
+    }
+    // 武器の輝き：レジェンダリーは銃口から火の粉、ユニークは機体のまわりに虹色の光
+    p.muzzleFlash = Math.max(0, (p.muzzleFlash ?? 0) - dt);
+    const r = this.lo.mainRarity;
+    if (p.alive && r >= 4) {
+      const m = p.muzzle;
+      if (r === 4 && Math.random() < dt * 8) this.fx.glow(m.x, m.y, '#ff9d2e', { speed: 8, vy: -10, life: 0.4 });
+      if (r === 5 && Math.random() < dt * 22) {
+        this.fx.glow(p.x + (Math.random() - 0.5) * 18, p.y - Math.random() * 26, null, { speed: 6, vy: -14, life: 0.7, rainbow: true, twinkle: true });
+      }
+    }
   }
 
   #updateBullets(dt) {
@@ -675,6 +779,7 @@ export class Battle {
       b.y += b.vy * dt;
       b.life -= dt;
       if (b.life <= 0) continue;
+      if ((b.rarity ?? 0) >= 4) this.#bulletParticles(b, dt);
 
       for (const e of this.enemies) {
         if (e.dead || b.life <= 0) continue;
@@ -686,7 +791,9 @@ export class Battle {
         if (b.splash) {
           // 副武器：当たった場所で爆発
           b.life = 0;
-          this.explodeAt(b.x, b.y, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
+          const hits = this.explodeAt(b.x, b.y, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
+          if (b.fromPlayer) for (const en of hits) this.#onPlayerHit(en, b, en.x, en.y, true);
+          this.#blastFx(b);
           break;
         }
         if (b.fromPlayer && b.crit === undefined) b.crit = Math.random() < this.lo.crit + (this.buffs.focus > 0 ? 0.5 : 0);
@@ -699,7 +806,11 @@ export class Battle {
         }
         if (b.fromPlayer) this.stats.hits++;
         this.fx.spark(b.x, b.y, b.crit ? 6 : 3, b.crit ? '#ffd44d' : '#fff4d6');
-        if (b.fromPlayer && this.lo.uniques.has('burst')) {
+        if (b.fromPlayer) {
+          this.fx.rarityHit(b.x, b.y, b.rarity ?? 0, b.crit);
+          this.#onPlayerHit(e, b, b.x, b.y);
+        }
+        if (b.fromPlayer && b.main && this.lo.uniques.has('burst')) {
           this.explodeAt(b.x, b.y, 14, b.damage * 0.3, (dmg, en) => this.#playerCalc({ ...b, damage: dmg, attr: 'blast' }, en));
         }
         if ((b.pierce ?? 0) > 0) {
@@ -722,8 +833,11 @@ export class Battle {
       }
       if (b.life > 0 && b.y >= GROUND_Y) {
         b.life = 0;
-        if (b.splash) this.explodeAt(b.x, GROUND_Y - 2, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
-        else this.fx.spark(b.x, GROUND_Y, 2, '#a5adbd');
+        if (b.splash) {
+          const hits = this.explodeAt(b.x, GROUND_Y - 2, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
+          if (b.fromPlayer) for (const en of hits) this.#onPlayerHit(en, b, en.x, en.y, true);
+          this.#blastFx(b);
+        } else this.fx.spark(b.x, GROUND_Y, 2, '#a5adbd');
       }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0 && b.x < VIEW_W + 8 && b.x > -8 && b.y > -30);
@@ -823,6 +937,7 @@ export class Battle {
 
     for (const e of this.enemies) if (!e.air) e.draw(ctx, this.sprites);
     this.player.draw(ctx, this.sprites, this.t);
+    if (this.player.alive && this.player.muzzleFlash > 0) drawMuzzleFlash(ctx, this.player, this.lo.mainRarity, this.t);
     for (const e of this.enemies) if (e.air) e.draw(ctx, this.sprites);
 
     for (const b of this.bullets) drawFriendly(ctx, b, this.t);
@@ -841,10 +956,17 @@ export class Battle {
     // 近接武器の斬撃
     for (const sl of this.slashes ?? []) {
       ctx.fillStyle = sl.color;
-      ctx.globalAlpha = Math.min(1, sl.life * 8);
+      ctx.globalAlpha = Math.min(1, (sl.life / (sl.max ?? 0.14)) * 1.2);
+      const thick = (sl.rarity ?? 0) >= 4;
       for (let i = 0; i <= 10; i++) {
         const a = -1.1 + (i / 10) * 2.0;
         const r = sl.reach;
+        if (sl.rarity === 5) ctx.fillStyle = rainbow(i / 10 + this.t * 2);
+        if (thick) {
+          // レジェンダリー以上：二重の太い斬撃
+          ctx.fillRect(Math.round(sl.x + Math.cos(a) * (r + 3) * sl.facing), Math.round(sl.y + Math.sin(a) * (r + 3) * 0.7), 2, 2);
+          ctx.fillRect(Math.round(sl.x + Math.cos(a) * (r - 9) * sl.facing), Math.round(sl.y + Math.sin(a) * (r - 9) * 0.7), 2, 1);
+        }
         ctx.fillRect(Math.round(sl.x + Math.cos(a) * r * sl.facing), Math.round(sl.y + Math.sin(a) * r * 0.7), 2, 2);
         ctx.fillRect(Math.round(sl.x + Math.cos(a) * (r - 5) * sl.facing), Math.round(sl.y + Math.sin(a) * (r - 5) * 0.7), 1, 1);
       }
@@ -883,7 +1005,7 @@ export class Battle {
       ctx.fillRect(x - 1, y - 1, 1, 1);
     }
     for (const s of this.enemyShots) drawShot(ctx, s, this.t);
-    this.fx.draw(ctx);
+    this.fx.draw(ctx, this.t);
 
     if (this.buffs.aegis > 0) drawBarrier(ctx, { hp: 1, max: 1, flash: 0 }, this.t, '#ffe14d');
     if (this.playing && this.player.alive) drawAim(ctx, this.player, input, this.t);
@@ -1004,7 +1126,74 @@ function drawShot(ctx, s, t) {
   }
 }
 
+/** 武器のレア度ごとの飾り：軌跡と光。コモン=なし → アンコモン=短い軌跡 → レア=長い軌跡 → エピック=光のにじみ
+ *  → レジェンダリー=太く長い炎の尾と大きな光 → ユニーク=虹色の長い尾・光の輪・またたく粒 */
+function drawRarityTrail(ctx, b, t) {
+  const r = b.rarity ?? 0;
+  if (r === 0) return;
+  const sp = Math.hypot(b.vx, b.vy) || 1;
+  const dx = -b.vx / sp, dy = -b.vy / sp;
+  const len = [0, 3, 6, 8, 13, 18][r];
+  const fat = r >= 4 ? 2 : 1;
+  for (let i = 1; i <= len; i++) {
+    const k = 1 - i / (len + 1);
+    ctx.globalAlpha = k * (r >= 4 ? 0.95 : 0.6);
+    if (r === 5) ctx.fillStyle = rainbow(i / len + t * 2 + b.x / 200);
+    else if (r === 4) ctx.fillStyle = i < len * 0.35 ? '#fff4d6' : i < len * 0.7 ? '#ffd44d' : '#ff9d2e';
+    else ctx.fillStyle = RARITY_GLOW[r];
+    const w = i < len / 2 ? fat : 1;
+    ctx.fillRect(Math.round(b.x + dx * i - w / 2), Math.round(b.y + dy * i - w / 2), w, w);
+  }
+  if (r >= 3) {
+    // にじむ光（大きさはレア度で増す）
+    const g = r === 3 ? 2 : r === 4 ? 3 : 4;
+    const pulse = r === 5 ? 0.35 + 0.2 * Math.sin(t * 20 + b.x) : 0.3;
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = r === 5 ? rainbow(t * 1.5 + b.x / 120) : RARITY_GLOW[r];
+    ctx.fillRect(Math.round(b.x) - g, Math.round(b.y) - g + 1, g * 2 + 1, g * 2 - 1);
+    ctx.fillRect(Math.round(b.x) - g + 1, Math.round(b.y) - g, g * 2 - 1, g * 2 + 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** 弾の芯。レジェンダリーは白く大きく、ユニークは虹色に輝く十字 */
+function drawRarityCore(ctx, b, t) {
+  const r = b.rarity ?? 0;
+  if (r < 4) return;
+  const x = Math.round(b.x), y = Math.round(b.y);
+  ctx.fillStyle = r === 5 ? rainbow(t * 3 + b.x / 80) : '#ffd44d';
+  ctx.fillRect(x - 2, y - 1, 5, 3);
+  ctx.fillRect(x - 1, y - 2, 3, 5);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 1, y - 1, 3, 3);
+  if (r === 5 && Math.floor(t * 12 + b.x) % 4 === 0) {
+    // ときどき十字にきらめく
+    ctx.fillRect(x - 4, y, 9, 1);
+    ctx.fillRect(x, y - 4, 1, 9);
+  }
+}
+
+/** 銃口の光。レア度が高いほど大きく、ユニークは虹色 */
+function drawMuzzleFlash(ctx, p, r, t) {
+  const m = p.muzzle;
+  const x = Math.round(m.x), y = Math.round(m.y);
+  const sz = 1 + Math.min(r, 5);
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = r === 5 ? rainbow(t * 4) : r >= 2 ? RARITY_GLOW[r] : '#fff4d6';
+  ctx.fillRect(x - sz, y - 1, sz * 2 + 1, 3);
+  ctx.fillRect(x - 1, y - sz, 3, sz * 2 + 1);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 1, y - 1, 3, 3);
+  ctx.globalAlpha = 1;
+}
+
 function drawFriendly(ctx, b, t) {
+  drawRarityTrail(ctx, b, t);
+  drawFriendlyBody(ctx, b, t);
+  if (b.kind !== 'grenade' && b.kind !== 'missile' && b.look !== 'flamer') drawRarityCore(ctx, b, t);
+}
+
+function drawFriendlyBody(ctx, b, t) {
   const x = Math.round(b.x);
   const y = Math.round(b.y);
   if (b.kind === 'missile') {

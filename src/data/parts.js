@@ -305,14 +305,32 @@ const round1 = (v) => Math.round(v * 10) / 10;
 
 /** レジェンダリー以上だけが持つ、戦い方が変わる特殊効果 */
 export const SPECIALS = {
+  // 攻撃
   pierce3: { label: '3発ごとに貫通弾', kinds: ['main'] },
   burst: { label: '命中すると小爆発', kinds: ['main'] },
-  shieldOnKill: { label: '撃破するとシールド回復', kinds: ['main', 'sub', 'gen', 'module'] },
+  chain: { label: '命中時30%で近くの敵へ電撃が連鎖', kinds: ['main'] },
+  chill: { label: '命中時20%で敵を2秒間凍結（鈍足）', kinds: ['main', 'sub'] },
+  critBlast: { label: 'クリティカルで大爆発', kinds: ['main'] },
+  frenzy: { label: '撃破すると3秒間、連射 +40%', kinds: ['main', 'sub', 'module'] },
+  executioner: { label: 'HP15%以下の敵を即撃破（ボス以外）', kinds: ['main', 'sub', 'module'] },
+  bigBlast: { label: '爆発の範囲 +50%', kinds: ['sub', 'module'] },
   doubleSub: { label: '副武器を2回続けて撃つ', kinds: ['sub'] },
+  airShot: { label: '空中にいる間、攻撃力 +25%', kinds: ['legs', 'module'] },
+  overcharge: { label: 'シールド満タンの間、攻撃力 +20%', kinds: ['gen', 'module'] },
+  // 防御・回復
+  shieldOnKill: { label: '撃破するとシールド回復', kinds: ['main', 'sub', 'gen', 'module'] },
+  leech: { label: '撃破するとHPが3回復', kinds: ['main', 'sub', 'legs', 'module'] },
   boostShield: { label: 'ブースト中は被ダメージ半減', kinds: ['legs', 'gen'] },
+  secondWind: { label: '戦闘ごとに1度だけ、撃破されずHP1で耐える', kinds: ['legs', 'gen', 'module'] },
+  dodgeCounter: { label: '攻撃をかわすと反撃弾を3発', kinds: ['legs', 'module'] },
+  landShock: { label: 'ジャンプの着地で衝撃波', kinds: ['legs'] },
+  // 支援・その他
   turretBoost: { label: 'タレット攻撃力 +30%', kinds: ['gen', 'module'] },
   baseGuard: { label: '拠点が受けるダメージ -20%', kinds: ['legs', 'gen', 'module'] },
   quickSkill: { label: 'スキルの再使用 -30%', kinds: ['gen', 'module', 'legs'] },
+  subOnSkill: { label: 'スキルを使うと副武器をすぐ撃てる', kinds: ['sub', 'gen', 'module'] },
+  energySurge: { label: 'ウェーブ開始時にエネルギー +15', kinds: ['legs', 'gen', 'module'] },
+  treasure: { label: '落とすパーツのレア度が上がりやすい', kinds: ['legs', 'gen', 'module'] },
 };
 
 /** 強化（+1〜+10）。1段ごとに基本性能 +5%、ランダム効果 +3% */
