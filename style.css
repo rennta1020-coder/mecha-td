@@ -578,3 +578,19 @@ html, body {
   z-index: 30;
 }
 #debug[hidden] { display: none; }
+
+/* 音量つまみ */
+.volume { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-top: 12px; font-size: 12px; }
+.volume label { display: flex; align-items: center; gap: 6px; }
+.volume span { opacity: 0.75; }
+.volume input[type="range"] { width: 96px; accent-color: var(--accent); }
+.volume b { min-width: 2.2em; text-align: left; font-variant-numeric: tabular-nums; }
+#overlay .volume { margin: 6px 0 14px; }
+.hint b { color: #ffd44d; font-weight: 700; }
+
+/* 画面の切り替え：ふわっと表示 */
+@keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes panel-in { from { transform: translateY(8px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+.screen:not([hidden]) { animation: screen-in 0.18s ease-out; }
+.screen:not([hidden]) > .panel, .screen:not([hidden]) > .garage { animation: panel-in 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .screen, .screen > * { animation: none !important; } }

@@ -1,5 +1,6 @@
 // 自機：横移動・ジャンプ・ブースト・照準・自動射撃。性能は装備（loadout）で決まる
 import { rainbow } from './effects.js';
+import { sound } from '../audio/sound.js';
 import { GROUND_Y, PLAYER, AIM } from '../config.js';
 import { ATTRS } from '../data/parts.js';
 
@@ -47,6 +48,7 @@ export class Player {
     if (this.dead || this.invuln > 0) return false;
     if (this.lo.dodge && Math.random() < this.lo.dodge) {
       this.dodged = 0.3; // 回避（MISS 表示用）
+      sound.play('dodge');
       if (this.lo.uniques.has('dodgeCounter')) this.counterShots = 3;
       return false;
     }
@@ -63,6 +65,7 @@ export class Player {
       this.hp = 1;
       this.invuln = 1.5;
       this.endured = 0.6;
+      sound.play('secondWind');
       return false;
     }
     if (this.hp <= 0) {
@@ -136,6 +139,7 @@ export class Player {
     if (input.consumeJump() && this.onGround) {
       this.vy = -lo.jump;
       this.onGround = false;
+      sound.play('jump');
     }
     // 上昇中にジャンプを離すと、その時点で上昇を弱める（短押しで低いジャンプ）
     const held = input.jumpHeld;
@@ -147,6 +151,8 @@ export class Player {
     this.boosting = wantBoost && (this.boosting ? this.boostEnergy > 0 : this.boostEnergy >= b.minToStart);
     const flying = this.buffs?.flight > 0;
     if (flying && wantBoost) this.boosting = true;
+    if (this.boosting && !this.wasBoosting) sound.play('boost');
+    this.wasBoosting = this.boosting;
     if (this.boosting) {
       if (!flying) this.boostEnergy = Math.max(0, this.boostEnergy - b.drain * dt);
       this.boostCooldown = b.regenDelay;
