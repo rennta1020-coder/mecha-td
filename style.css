@@ -221,6 +221,118 @@ html, body {
   font: 700 17px/1 system-ui, sans-serif;
 }
 
+/* ---------- ボタン・トースト ---------- */
+.btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.secondary {
+  min-width: 120px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font: 700 16px/1 system-ui, sans-serif;
+}
+#toast {
+  position: fixed;
+  top: calc(34px + var(--safe-t));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  pointer-events: none;
+  z-index: 15;
+}
+#toast .t {
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(10, 14, 24, 0.85);
+  border: 1px solid var(--rarity, #fff);
+  color: var(--ink);
+  font-size: 13px;
+  animation: toast 2.4s ease forwards;
+}
+#toast .t b { color: var(--rarity); }
+@keyframes toast { 0% { opacity: 0; transform: translateY(-6px); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+#result-loot { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 0 auto 16px; max-width: 520px; }
+#result-loot .loot { padding: 3px 8px; border-radius: 6px; border: 1px solid var(--rarity); font-size: 12px; }
+#result-loot .loot b { color: var(--rarity); }
+#result-loot .note { width: 100%; font-size: 12px; opacity: 0.75; margin: 0; }
+
+/* ---------- ガレージ ---------- */
+#garage { background: rgba(8, 11, 19, 0.96); place-items: stretch; }
+.garage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) calc(8px + var(--safe-b)) calc(12px + var(--safe-l));
+  gap: 6px;
+  min-height: 0;
+}
+.garage-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.garage-top .btn-row { margin-left: auto; }
+.garage-top .primary, .garage-top .secondary { min-height: 40px; min-width: 96px; font-size: 15px; }
+.garage-title { margin: 0; font: 800 20px/1 system-ui, sans-serif; }
+#garage-summary { display: flex; gap: 12px; flex-wrap: wrap; }
+#garage-summary .stat { display: flex; flex-direction: column; font-size: 14px; }
+#garage-summary .stat small { font-size: 10px; opacity: 0.7; }
+#garage-summary .stat.over b { color: #ff6b5a; }
+#garage-warn { margin: 0; color: #ff8a5c; font-size: 12px; min-height: 0; }
+#garage-warn:empty { display: none; }
+.garage-body { display: grid; grid-template-columns: minmax(150px, 0.8fr) 2fr; gap: 10px; flex: 1; min-height: 0; }
+#equip-list { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; touch-action: pan-x pan-y; }
+.equip-slot {
+  text-align: left;
+  padding: 6px 10px;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+.equip-slot small { font-size: 10px; opacity: 0.7; }
+.equip-slot b { font-size: 14px; }
+.equip-slot b.empty { opacity: 0.5; font-weight: 400; }
+.equip-slot.selected { border-color: var(--accent); background: rgba(77, 141, 255, 0.18); }
+.inv { display: flex; flex-direction: column; min-height: 0; }
+#inv-title { margin: 0 0 4px; font-size: 12px; opacity: 0.75; }
+#inv-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  overflow-y: auto;
+  align-content: start;
+  touch-action: pan-x pan-y; /* 回転表示中でも指でスクロールできるように */
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 8px;
+}
+.part-card {
+  position: relative;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-left: 3px solid var(--rarity, #fff);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.part-card.equipped { background: rgba(77, 141, 255, 0.16); border-color: var(--accent); border-left-color: var(--rarity); }
+.part-card.unequip { justify-content: center; align-items: center; font-weight: 700; min-height: 44px; }
+.part-head { display: flex; flex-direction: column; }
+.part-name { font-weight: 700; font-size: 14px; color: var(--rarity); }
+.part-meta { font-size: 10px; opacity: 0.7; }
+.part-line.unique { color: #ff9d2e; }
+.part-badge { position: absolute; top: 6px; right: 8px; font-size: 10px; color: var(--accent); font-weight: 700; }
+.inv-empty { font-size: 13px; opacity: 0.75; }
+
 #debug {
   position: fixed;
   left: calc(6px + var(--safe-l));

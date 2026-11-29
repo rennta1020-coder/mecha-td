@@ -1,6 +1,6 @@
 // M0「試射場」：操作・照準・射撃・描画の確認用シーン。
 // 本番の敵やウェーブは M1 以降で battle/ 側に作る。
-import { VIEW_W, GROUND_Y, PLAYER, WEAPON } from '../config.js';
+import { VIEW_W, GROUND_Y, PLAYER } from '../config.js';
 import { Player } from './player.js';
 import { drawBackground, drawBase } from './stageArt.js';
 import { drawAim } from './battle.js';
@@ -9,10 +9,10 @@ import { drawText } from '../gfx/font.js';
 const MAX_BULLETS = 300;
 
 export class TestRange {
-  constructor(sprites) {
+  constructor(sprites, lo) {
     this.sprites = sprites;
     this.t = 0;
-    this.player = new Player();
+    this.player = new Player(lo);
     this.bullets = [];
     this.particles = [];
     this.hits = 0;
@@ -25,8 +25,8 @@ export class TestRange {
 
   update(dt, input) {
     this.t += dt;
-    this.player.update(dt, input, (x, y, vx, vy) => {
-      if (this.bullets.length < MAX_BULLETS) this.bullets.push({ x, y, vx, vy, life: WEAPON.range / WEAPON.bulletSpeed });
+    this.player.update(dt, input, (b) => {
+      if (this.bullets.length < MAX_BULLETS) this.bullets.push(b);
     });
 
     // 訓練用ターゲットの動き
@@ -56,7 +56,7 @@ export class TestRange {
         if (tg.dead > 0 || b.life <= 0) continue;
         if (segmentHitsRect(px, py, b.x, b.y, tg.x - tg.w / 2, tg.y - tg.h / 2, tg.w, tg.h)) {
           b.life = 0;
-          tg.hp -= WEAPON.damage;
+          tg.hp -= 1;
           tg.flash = 0.06;
           this.hits++;
           this.#spark(b.x, b.y, 3, '#fff4d6');

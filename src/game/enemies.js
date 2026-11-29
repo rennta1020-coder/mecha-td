@@ -28,8 +28,12 @@ class Enemy {
     return { x: this.x - this.w / 2, y: this.y - this.h / 2, w: this.w, h: this.h };
   }
 
-  /** @returns 'hit' | 'blocked' */
-  hit(dmg) {
+  /**
+   * @param calc ダメージ。数値か、敵の分類（normal/light/heavy/shield）を受け取って値を返す関数
+   * @returns 'hit' | 'blocked'
+   */
+  hit(calc) {
+    const dmg = typeof calc === 'function' ? calc(this.d.class) : calc;
     this.hp -= Math.max(1, dmg - this.armor);
     this.flash = 0.06;
     if (this.hp <= 0) this.dead = true;
@@ -145,17 +149,18 @@ export class Shieldbot extends Walker {
     this.shieldHp = Math.round(this.d.shield * hpMul);
   }
 
-  hit(dmg, bullet) {
-    if (this.shieldHp > 0 && bullet && bullet.vx > 0) {
+  hit(calc, bullet) {
+    if (this.shieldHp > 0 && bullet) {
       const steep = bullet.vy > Math.abs(bullet.vx) * 0.36; // 約20度より急な撃ち下ろしは素通し
-      if (!steep) {
-        this.shieldHp -= dmg;
+      const frontal = bullet.vx > 0 && !steep;
+      if (frontal || bullet.blast) {
+        this.shieldHp -= typeof calc === 'function' ? calc('shield') : calc;
         this.shieldFlash = 0.08;
         if (this.shieldHp <= 0) this.shieldBroke = true;
         return 'blocked';
       }
     }
-    return super.hit(dmg);
+    return super.hit(calc);
   }
 
   spriteKey() {
@@ -263,7 +268,7 @@ export class Scout extends Enemy {
       this.timer -= dt;
       if (this.timer <= 0) {
         this.timer = this.d.attackInterval;
-        battle.damageBase(this.d.damage, this.x - 6, this.y + 4);
+        battle.damageBase(this.d.damage, this.x - 6, this.y + 4, { ranged: true });
       }
     }
   }

@@ -45,40 +45,54 @@ export const AIM = {
   turnMargin: 3, // 振り向きのチラつき防止（ドット）
 };
 
-export const WEAPON = {
-  interval: 0.18, // 発射間隔（秒）
-  bulletSpeed: 380,
-  damage: 10,
-  range: 460,
-};
+// 武器の性能は src/data/parts.js（パーツごと）にある
 
 // 敵の性能。hp と damage は自機の弾1発＝10 を基準にした値。
 // energy は撃破時に得る支援タレット用エネルギー。air: true は空中の敵。
 export const ENEMY = {
-  walker: { hp: 80, speed: 20, damage: 4, attackInterval: 1.5, windup: 0.4, width: 14, height: 13, energy: 10 },
-  scout: { air: true, hp: 30, speed: 50, damage: 2, attackInterval: 1.2, width: 12, height: 6, energy: 6 },
-  shieldbot: { hp: 140, shield: 120, speed: 15, damage: 6, attackInterval: 1.6, windup: 0.4, width: 16, height: 16, energy: 18 },
-  kamikaze: { hp: 40, speed: 55, baseDamage: 15, playerDamage: 25, width: 12, height: 10, energy: 12 },
-  tank: { hp: 360, armor: 3, speed: 10, stopX: 330, shellInterval: 3.6, shellDamage: 8, width: 32, height: 15, energy: 40 },
-  fighter: { air: true, hp: 60, speed: 120, missileInterval: 1.8, missileDamage: 12, width: 22, height: 8, energy: 20 },
-  bomber: { air: true, hp: 160, speed: 28, bombInterval: 2.4, bombDamage: 8, width: 30, height: 10, energy: 30 },
-  transport: { air: true, hp: 180, speed: 32, dropX: 270, drops: 2, width: 32, height: 10, energy: 30 },
+  walker: { class: 'normal', hp: 80, speed: 20, damage: 4, attackInterval: 1.5, windup: 0.4, width: 14, height: 13, energy: 6 },
+  scout: { class: 'light', air: true, hp: 30, speed: 50, damage: 2, attackInterval: 1.2, width: 12, height: 6, energy: 4 },
+  shieldbot: { class: 'normal', hp: 140, shield: 120, speed: 15, damage: 6, attackInterval: 1.6, windup: 0.4, width: 16, height: 16, energy: 11 },
+  kamikaze: { class: 'light', hp: 40, speed: 55, baseDamage: 15, playerDamage: 25, width: 12, height: 10, energy: 7 },
+  tank: { class: 'heavy', hp: 330, armor: 0, speed: 10, stopX: 330, shellInterval: 3.6, shellDamage: 8, width: 32, height: 15, energy: 24 },
+  fighter: { class: 'light', air: true, hp: 60, speed: 120, missileInterval: 1.8, missileDamage: 12, width: 22, height: 8, energy: 12 },
+  bomber: { class: 'normal', air: true, hp: 160, speed: 28, bombInterval: 2.4, bombDamage: 8, width: 30, height: 10, energy: 18 },
+  transport: { class: 'heavy', air: true, hp: 180, speed: 32, dropX: 270, drops: 2, width: 32, height: 10, energy: 18 },
   boss: {
-    hp: 3000, armor: 2, speed: 14, stopX: 375, width: 64, height: 46, energy: 200,
+    class: 'heavy',
+    hp: 3000, armor: 0, speed: 14, stopX: 375, width: 64, height: 46, energy: 120,
     shotInterval: 2.4, shotDamage: 10, mortarInterval: 5, mortarDamage: 8, spawnInterval: 12,
   },
 };
 
-// 支援タレット。防衛ライン上の設置スロットに、準備時間中だけ設置・撤去できる
+// 属性ごとの相性（敵の分類 → 倍率）。分類は ENEMY の class、シールドに当たったときは shield。
+// 自機の武器だけに掛かる（タレットは属性なし）
+export const ATTR_MUL = {
+  kinetic: { light: 1.5, heavy: 0.7 }, // 実弾：軽量機・戦闘機に強く、重装甲に弱い
+  energy: { shield: 1.5, light: 0.7 }, // エネルギー：シールドに強く、軽量機に弱い
+  blast: { heavy: 1.5, shield: 0.7 }, // 爆発：重装甲と集団に強く、シールドに弱い
+};
+
+// パーツのドロップ率（敵の分類ごと）。ボスは確定で2個、レア以上
+export const DROP = { normal: 0.05, light: 0.04, heavy: 0.18, bossCount: 2, bossMinRarity: 2 };
+
+// 支援タレット。防衛ライン上の設置スロットに、準備時間中だけ設置・強化・撤去できる
 export const TURRET = {
   slots: [52, 96, 140], // 設置位置（x）
   startEnergy: 60,
-  refundRate: 0.5, // 撤去で戻るエネルギーの割合
+  refundRate: 0.5, // 撤去で戻るエネルギーの割合（強化に使った分も含む）
   baseRepair: { cost: 80, amount: 20 }, // 準備中にエネルギーで拠点を直す
+  maxLevel: 3,
+  upgradeCost: [1.2, 2.0], // Lv2・Lv3 への強化費用（設置費用に対する倍率）
+  // 1レベル上がるごとの伸び
+  perLevel: { damage: 1.35, range: 40, interval: 0.85, heal: 1.5, barrierHp: 25, barrierRegen: 1.5 },
   types: {
     gun: { name: '対地機銃', cost: 50, range: 230, interval: 0.3, damage: 8, targets: 'ground' },
-    aa: { name: '対空砲', cost: 60, range: 300, interval: 0.35, damage: 12, targets: 'air' },
+    // 対空砲は Lv2 から、敵の砲弾・爆弾・ミサイルも撃ち落とす
+    aa: { name: '対空砲', cost: 60, range: 300, interval: 0.35, damage: 12, targets: 'air', interceptFrom: 2 },
     repair: { name: '修理ドローン', cost: 80, heal: 1.5 }, // 拠点HPを毎秒回復
+    // 拠点の上にバリアを張り、砲弾・爆弾・弾を受け止める。攻撃を受けないと回復
+    barrier: { name: 'バリア発生器', cost: 70, barrierHp: 40, barrierRegen: 3, regenDelay: 3 },
   },
 };
 

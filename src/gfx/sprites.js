@@ -19,7 +19,8 @@ export const PALETTE = {
   E: '#3ddc84', // 修理
 };
 
-const PLAYER_ROWS = [
+// 自機：胴体＋脚。脚は装備した脚部パーツで見た目が変わる
+const PLAYER_BODY = [
   '......KKKKKK......',
   '.....KLLLLLLK.....',
   '.....KBYYYYBK.....',
@@ -32,17 +33,45 @@ const PLAYER_ROWS = [
   '..KBBBBBBBBBBBDK..',
   '...KDDBBBBBBDDK...',
   '....KKKKKKKKKK....',
-  '....KGGK..KGGK....',
-  '....KGGK..KGGK....',
-  '....KBBK..KBBK....',
-  '....KBBK..KBBK....',
-  '...KLBBK..KLBBK...',
-  '...KBBBK..KBBBK...',
-  '...KDDDK..KDDDK...',
-  '..KDDDDK..KDDDDK..',
-  '..KKKKKK..KKKKKK..',
-  '..................',
 ];
+const PLAYER_LEGS = {
+  std: [
+    '....KGGK..KGGK....',
+    '....KGGK..KGGK....',
+    '....KBBK..KBBK....',
+    '....KBBK..KBBK....',
+    '...KLBBK..KLBBK...',
+    '...KBBBK..KBBBK...',
+    '...KDDDK..KDDDK...',
+    '..KDDDDK..KDDDDK..',
+    '..KKKKKK..KKKKKK..',
+    '..................',
+  ],
+  light: [
+    '.....KGK..KGK.....',
+    '.....KGK..KGK.....',
+    '.....KBK..KBK.....',
+    '.....KBK..KBK.....',
+    '....KLBK..KLBK....',
+    '....KBBK..KBBK....',
+    '....KDK....KDK....',
+    '...KDDK....KDDK...',
+    '...KKKK....KKKK...',
+    '..................',
+  ],
+  heavy: [
+    '...KGGGK.KGGGK....',
+    '...KGGGK.KGGGK....',
+    '..KBBBBKKBBBBK....',
+    '..KLBBBKKLBBBK....',
+    '..KLBBBKKLBBBK....',
+    '..KBBBBKKBBBBK....',
+    '.KDDDDDKKDDDDDK...',
+    '.KDDDDDKKDDDDDK...',
+    '.KKKKKKKKKKKKKK...',
+    '..................',
+  ],
+};
 
 const SCOUT_ROWS = [
   '...KKKKKK...',
@@ -239,7 +268,9 @@ export function loadSprites() {
     s[name] = makeSprite(name, rows, PALETTE);
     s[`${name}Flash`] = makeSilhouette(name, s[name]);
   };
-  add('player', PLAYER_ROWS);
+  for (const [look, legs] of Object.entries(PLAYER_LEGS)) add(`player_${look}`, [...PLAYER_BODY, ...legs]);
+  s.player = s.player_std;
+  s.playerFlash = s.player_stdFlash;
   add('scout', SCOUT_ROWS);
   add('walker', [...WALKER_BODY, ...LEGS_A]);
   add('walkerB', [...WALKER_BODY, ...LEGS_B]);
