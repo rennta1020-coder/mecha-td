@@ -61,7 +61,14 @@ class Enemy {
     } else {
       ctx.translate(left, top);
     }
+    if (this.elite) {
+      // エリート：金色のふちどり
+      const gold = sprites[`${key}Gold`];
+      if (gold) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(gold, dx, dy);
+    }
+    if (this.slowTime > 0 && Math.floor(this.t * 8) % 2 === 0) ctx.globalAlpha = 0.75;
     ctx.drawImage(img, 0, 0);
+    ctx.globalAlpha = 1;
     // 被弾時は白く光らせる（大きい敵ほど控えめに）
     if (this.flash > 0) {
       ctx.globalAlpha = this.w > 40 ? 0.35 : 0.7;

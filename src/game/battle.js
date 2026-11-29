@@ -4,6 +4,7 @@ import { generateItem, describeItem } from '../data/parts.js';
 import { Player } from './player.js';
 import { ENEMY_CLASSES, overlap } from './enemies.js';
 import { Turret } from './turrets.js';
+import { threatMods } from '../run/run.js';
 import { Effects } from './effects.js';
 import { drawBackground, drawBase } from './stageArt.js';
 import { drawText } from '../gfx/font.js';
@@ -16,15 +17,20 @@ export class Battle {
    * @param stage ステージ定義（src/data/）
    * @param onEvent (type, info) => void  'prep' | 'wave' | 'boss' | 'loot' | 'won' | 'lost' を通知
    * @param lo 自機の性能（loadout.js の computeLoadout の結果）
+   * @param opts ランから持ち越す状態など { baseHp, baseMaxHp, energy, turrets, threat, dropMul, creditMul, rarityBoost }
    */
-  constructor(sprites, stage, onEvent = () => {}, lo) {
+  constructor(sprites, stage, onEvent = () => {}, lo, opts = {}) {
     this.sprites = sprites;
     this.stage = stage;
     this.onEvent = onEvent;
     this.lo = lo;
-    this.turretMods = lo.turretMods;
+    this.opts = opts;
+    this.threat = threatMods(opts.threat ?? 1);
     this.t = 0;
+    this.buffs = {}; // スキルによる一時的な強化（名前 → 残り秒）
     this.player = new Player(lo);
+    this.player.buffs = this.buffs;
+    this.drones = Array.from({ length: lo.drones ?? 0 }, (_, i) => ({ a: (i / Math.max(1, lo.drones)) * Math.PI * 2, timer: i * 0.2 }));
     this.pickups = []; // 落ちているパーツ
     this.loot = []; // この出撃で回収したパーツ
     this.barrier = null; // { hp, max, delay, flash }
@@ -35,10 +41,17 @@ export class Battle {
     this.enemyShots = []; // 敵の弾（ミサイル・砲弾・爆弾など）
     this.enemies = [];
     this.turrets = [null, null, null];
-    this.energy = TURRET.startEnergy;
+    (opts.turrets ?? []).forEach((t, i) => {
+      if (!t) return;
+      const tu = new Turret(t.type, i);
+      tu.level = t.level;
+      tu.spent = t.spent;
+      this.turrets[i] = tu;
+    });
+    this.energy = opts.energy ?? TURRET.startEnergy;
     this.fx = new Effects();
-    this.baseMaxHp = BASE.maxHp;
-    this.baseHp = BASE.maxHp;
+    this.baseMaxHp = opts.baseMaxHp ?? BASE.maxHp;
+    this.baseHp = opts.baseHp ?? this.baseMaxHp;
     this.baseFlash = 0;
     this.waveIndex = -1;
     this.state = 'ready'; // 'ready' | 'prep' | 'wave' | 'won' | 'lost'
@@ -47,6 +60,21 @@ export class Battle {
     this.boss = null;
     this.bossWarn = 0;
     this.stats = { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0 };
+  }
+
+  /** タレットへの補正（装備・カード・スキル「戦術指揮」） */
+  get turretMods() {
+    const m = this.lo.turretMods;
+    return this.buffs.command > 0 ? { ...m, turretDmg: m.turretDmg * 1.6 } : m;
+  }
+
+  /** ランへ持ち越す状態 */
+  exportRun() {
+    return {
+      baseHp: this.baseHp,
+      energy: this.energy,
+      turrets: this.turrets.map((t) => (t ? { type: t.type, level: t.level, spent: t.spent } : null)),
+    };
   }
 
   get totalWaves() {
@@ -128,8 +156,14 @@ export class Battle {
   }
 
   // ---------- 敵・弾の窓口（enemies.js / turrets.js から呼ばれる） ----------
-  spawnEnemy(type, x, y, hpMul = 1) {
-    const e = new ENEMY_CLASSES[type](x, y, type === 'boss' ? 1 : hpMul);
+  spawnEnemy(type, x, y, hpMul = 1, elite = false) {
+    const e = new ENEMY_CLASSES[type](x, y, (type === 'boss' ? 1 : hpMul) * this.threat.hp);
+    if (elite) {
+      // エリート個体：耐久2.5倍、報酬とドロップ率が高い
+      e.elite = true;
+      e.maxHp = Math.round(e.maxHp * 2.5);
+      e.hp = e.maxHp;
+    }
     this.enemies.push(e);
     if (type === 'boss') {
       this.boss = e;
@@ -151,7 +185,11 @@ export class Battle {
   /** @param opts.ranged 遠くからの攻撃（バリアで防げる） */
   damageBase(dmg, x, y, opts = {}) {
     if (!this.playing) return;
-    dmg *= this.lo.baseDamageMul;
+    if (this.buffs.aegis > 0) {
+      this.fx.spark(x, y, 4, '#ffe14d');
+      return; // 絶対防壁
+    }
+    dmg *= this.lo.baseDamageMul * this.threat.damage;
     if (opts.ranged && this.#absorbByBarrier(dmg, x, y)) return;
     this.baseHp = Math.max(0, this.baseHp - dmg);
     this.baseFlash = 0.15;
@@ -171,14 +209,20 @@ export class Battle {
   }
 
   /** 範囲爆発（自機の副武器・固有効果） */
-  explodeAt(x, y, radius, damage, calcFor) {
-    this.fx.explode(x, y);
+  explodeAt(x, y, radius, damage, calcFor, slow = 0) {
+    if (slow) {
+      // EMP：青い衝撃波
+      this.fx.spark(x, y, 24, '#7fe8ff', 160);
+      this.empRings ??= [];
+      this.empRings.push({ x, y, r: radius, life: 0.3 });
+    } else this.fx.explode(x, y);
     for (const e of this.enemies) {
       if (e.dead) continue;
       const dx = Math.max(Math.abs(e.x - x) - e.w / 2, 0);
       const dy = Math.max(Math.abs(e.y - y) - e.h / 2, 0);
       if (Math.hypot(dx, dy) > radius) continue;
       e.hit(calcFor(damage, e), { vx: 0, vy: 0, blast: true });
+      if (slow) e.slowTime = Math.max(e.slowTime ?? 0, slow);
     }
   }
 
@@ -188,7 +232,7 @@ export class Battle {
 
   damagePlayer(dmg) {
     const p = this.player;
-    if (p.takeDamage(dmg)) {
+    if (p.takeDamage(dmg * this.threat.damage)) {
       this.stats.deaths++;
       this.fx.explode(p.x, p.y - 11);
       this.fx.explode(p.x + 4, p.y - 4);
@@ -213,7 +257,7 @@ export class Battle {
     this.spawnQueue = [];
     for (const g of def.groups) {
       for (let i = 0; i < g.count; i++) {
-        this.spawnQueue.push({ at: (g.at ?? 0) + i * (g.interval ?? 1), type: g.type, hpMul: def.hpMul ?? 1 });
+        this.spawnQueue.push({ at: (g.at ?? 0) + i * (g.interval ?? 1), type: g.type, hpMul: def.hpMul ?? 1, elite: !!g.elite });
       }
     }
     this.spawnQueue.sort((a, b) => a.at - b.at);
@@ -235,7 +279,7 @@ export class Battle {
       this.timer += dt;
       while (this.spawnQueue.length && this.spawnQueue[0].at <= this.timer) {
         const s = this.spawnQueue.shift();
-        this.spawnEnemy(s.type, WAVE.spawnX + (ENEMY[s.type].width > 30 ? 20 : 0), undefined, s.hpMul);
+        this.spawnEnemy(s.type, WAVE.spawnX + (ENEMY[s.type].width > 30 ? 20 : 0), undefined, s.hpMul, s.elite);
       }
     }
 
@@ -243,29 +287,38 @@ export class Battle {
     const p = this.player;
     const m = p.muzzle;
     const inRange = (r) => this.enemies.some((e) => e.x < VIEW_W + 4 && Math.hypot(e.x - m.x, e.y - m.y) < r);
+    const melee = this.lo.main.melee;
     p.update(
       dt,
       input,
       (b) => {
-        this.fireFriendly(b);
+        if (b.melee) this.#meleeSwing(b);
+        else this.fireFriendly(b);
         this.stats.shots++;
       },
-      playing && inRange(p.range),
+      playing && (melee ? this.#meleeTargets().length > 0 : inRange(p.range)),
     );
     this.#updateSubWeapon(dt, input, playing && p.alive && inRange(260));
     this.#updateSkill(dt, input, playing);
     this.#updateBarrier(dt);
 
     for (const t of this.turrets) t?.update(dt, this);
-    for (const e of this.enemies) e.update(dt, this);
+    for (const e of this.enemies) {
+      // EMP・アースシェイカーで鈍足：動きも攻撃も半分の速さ
+      if (e.slowTime > 0) e.slowTime -= dt;
+      e.update(e.slowTime > 0 ? dt * 0.5 : dt, this);
+    }
+    for (const k of Object.keys(this.buffs)) this.buffs[k] = Math.max(0, this.buffs[k] - dt);
+    this.#updateDrones(dt, playing);
     this.#updateBullets(dt);
     this.#updateEnemyShots(dt);
 
     for (const e of this.enemies) {
       if (e.dead && !e.noReward) {
         this.stats.kills++;
-        this.energy += Math.round(e.d.energy * this.lo.energyGain);
-        this.credits += Math.round(e.d.energy * 2 * this.lo.creditGain);
+        const eliteMul = e.elite ? 3 : 1;
+        this.energy += Math.round(e.d.energy * this.lo.energyGain * (e.elite ? 2 : 1));
+        this.credits += Math.round(e.d.energy * (this.opts.runMode ? 0.5 : 2) * this.lo.creditGain * eliteMul * this.threat.credits * (this.opts.creditMul ?? 1));
         if (e.type === 'boss') this.cores++;
         if (this.lo.uniques.has('shieldOnKill')) p.addShield(8);
         this.#rollDrop(e);
@@ -321,28 +374,80 @@ export class Battle {
   #fireSub(input) {
     const p = this.player;
     const sub = this.lo.sub;
+    if (sub.mode === 'drone') return; // ドローンは #updateDrones で常に動く
     const ox = p.x - 2 * p.facing;
     const oy = p.y - 22;
-    if (sub.look === 'missile') {
+    if (sub.mode === 'missile') {
       const targets = [...this.enemies].filter((e) => e.x < VIEW_W).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
       for (let i = 0; i < sub.count; i++) {
         const tg = targets[i % Math.max(1, targets.length)] ?? null;
         this.fireFriendly({
-          kind: 'missile', x: ox, y: oy, vx: p.facing * 40 + (i - 0.5) * 30, vy: -90, speed: 170, target: tg,
-          damage: sub.damage, attr: sub.attr, splash: sub.splash, life: 3, fromPlayer: true,
+          kind: 'missile', x: ox, y: oy, vx: p.facing * 40 + (i - (sub.count - 1) / 2) * 25, vy: -90 - Math.random() * 30, speed: sub.count > 3 ? 190 : 170, target: tg,
+          damage: sub.damage, attr: sub.attr, splash: sub.splash, life: 3, fromPlayer: true, small: sub.count > 3,
         });
       }
     } else {
-      // グレネード：照準の位置へ放物線で投げる
+      // 放物線で照準の位置へ（グレネード・迫撃砲・EMP）
       const tx = input.aim.x;
       const ty = Math.min(GROUND_Y, input.aim.y);
-      const time = Math.max(0.45, Math.min(1.1, Math.hypot(tx - ox, ty - oy) / 260));
-      const g = 260;
+      const heavy = sub.look === 'mortar';
+      const time = heavy ? 1.2 : Math.max(0.45, Math.min(1.1, Math.hypot(tx - ox, ty - oy) / 260));
+      const g = heavy ? 320 : 260;
       this.fireFriendly({
-        kind: 'grenade', x: ox, y: oy, gravity: g, vx: (tx - ox) / time, vy: (ty - oy - 0.5 * g * time * time) / time,
-        damage: sub.damage, attr: sub.attr, splash: sub.splash, life: 3, fromPlayer: true,
+        kind: 'grenade', look: sub.look, x: ox, y: oy, gravity: g, vx: (tx - ox) / time, vy: (ty - oy - 0.5 * g * time * time) / time,
+        damage: sub.damage, attr: sub.attr, splash: sub.splash, slow: sub.slow, life: 3, fromPlayer: true,
       });
     }
+  }
+
+  // ---------- 支援ドローン（副武器・強化カード） ----------
+  #updateDrones(dt, playing) {
+    const p = this.player;
+    const sub = this.lo.sub?.mode === 'drone' ? this.lo.sub : null;
+    for (const d of this.drones) {
+      d.a += dt * 2.2;
+      d.x = p.x + Math.cos(d.a) * 18;
+      d.y = p.y - 30 + Math.sin(d.a) * 8;
+      d.timer -= dt;
+      if (!playing || !p.alive || d.timer > 0) continue;
+      let target = null;
+      for (const e of this.enemies) {
+        if (e.dead || e.x > VIEW_W) continue;
+        const dist = Math.hypot(e.x - d.x, e.y - d.y);
+        if (dist < 300 && (!target || dist < target.dist)) target = { e, dist };
+      }
+      if (!target) continue;
+      d.timer = sub?.cooldown ?? 0.5;
+      const a = Math.atan2(target.e.y - d.y, target.e.x - d.x);
+      this.fireFriendly({
+        x: d.x, y: d.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, damage: sub?.damage ?? 8, attr: 'energy',
+        life: 0.8, fromPlayer: true, color: '#7fe8ff',
+      });
+    }
+  }
+
+  // ---------- 近接武器 ----------
+  /** 向いている側の、腕の届く範囲にいる敵 */
+  #meleeTargets() {
+    const p = this.player;
+    const reach = this.lo.main.range;
+    const x0 = p.facing > 0 ? p.x - 4 : p.x - reach;
+    const box = { x: x0, y: p.y - 40, w: reach + 4, h: 44 };
+    return this.enemies.filter((e) => !e.dead && overlap(e.box, box));
+  }
+
+  #meleeSwing(b) {
+    const p = this.player;
+    const targets = this.#meleeTargets();
+    for (const e of targets) {
+      const crit = Math.random() < this.lo.crit + (this.buffs.focus > 0 ? 0.5 : 0);
+      e.hit(this.#playerCalc({ ...b, crit }, e), { vx: p.facing, vy: 1 });
+      this.stats.hits++;
+      this.fx.spark(e.x, e.y, crit ? 10 : 6, b.attr === 'energy' ? '#a8f0ff' : '#ffe9a8', 100);
+    }
+    if (b.armorPierce && targets.length) this.fx.shake(2, 0.1);
+    this.slashes ??= [];
+    this.slashes.push({ x: p.x, y: p.y - 16, facing: p.facing, reach: this.lo.main.range, life: 0.14, color: b.attr === 'energy' ? '#7fe8ff' : '#ffd44d' });
   }
 
   // ---------- 固有スキル ----------
@@ -366,6 +471,11 @@ export class Battle {
     }
     for (const b of this.beams) b.life -= dt;
     this.beams = this.beams.filter((b) => b.life > 0);
+    for (const sl of this.slashes ?? []) sl.life -= dt;
+    this.slashes = (this.slashes ?? []).filter((sl) => sl.life > 0);
+    for (const r of this.empRings ?? []) r.life -= dt;
+    this.empRings = (this.empRings ?? []).filter((r) => r.life > 0);
+    this.screenFlash = Math.max(0, (this.screenFlash ?? 0) - dt);
   }
 
   #useSkill(input) {
@@ -408,6 +518,56 @@ export class Battle {
       }
       this.beams.push({ x0: m.x, y0: m.y, x1, y1, life: 0.3 });
       this.fx.shake(3, 0.25);
+    } else if (sk.key === 'overdrive') {
+      this.buffs.overdrive = 6;
+    } else if (sk.key === 'focus') {
+      this.buffs.focus = 8;
+    } else if (sk.key === 'command') {
+      this.buffs.command = 10;
+      this.healBase(10);
+      for (const t of this.turrets) if (t) this.fx.spark(t.x, GROUND_Y - 12, 8, '#ffd44d');
+    } else if (sk.key === 'flight') {
+      this.buffs.flight = 8;
+    } else if (sk.key === 'seraph') {
+      // 照準の方向へ扇状に5本の光線
+      const m = p.muzzle;
+      const base = Math.atan2(p.aimDir.y, p.aimDir.x);
+      for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
+        const a = base + off;
+        const x1 = m.x + Math.cos(a) * 520;
+        const y1 = m.y + Math.sin(a) * 520;
+        for (const e of this.enemies) {
+          const r = e.box;
+          if (segmentHitsRect(m.x, m.y, x1, y1, r.x - 3, r.y - 3, r.w + 6, r.h + 6)) {
+            e.hit(this.#playerCalc({ damage: 130, attr: 'energy' }, e), { vx: Math.cos(a), vy: 1 });
+            this.fx.spark(e.x, e.y, 8, '#ffffff', 100);
+          }
+        }
+        this.beams.push({ x0: m.x, y0: m.y, x1, y1, life: 0.25, color: '#7fe8ff' });
+      }
+      this.fx.shake(2, 0.2);
+    } else if (sk.key === 'quake') {
+      // 地上の敵すべてに大ダメージ＋鈍足
+      for (const e of this.enemies) {
+        if (e.air) continue;
+        e.hit(this.#playerCalc({ damage: 180, attr: 'blast' }, e), { vx: 0, vy: 1, blast: true });
+        e.slowTime = 5;
+        this.fx.spark(e.x, GROUND_Y, 10, '#c89060', 120);
+      }
+      this.fx.shake(7, 0.7);
+    } else if (sk.key === 'judgement') {
+      // 画面内のすべての敵に大ダメージ、敵の弾を消す
+      for (const e of this.enemies) {
+        if (e.x > VIEW_W) continue;
+        e.hit(this.#playerCalc({ damage: 400, attr: 'energy' }, e), { vx: 0, vy: 1 });
+        this.fx.explode(e.x, e.y);
+      }
+      for (const s of this.enemyShots) s.life = 0;
+      this.screenFlash = 0.5;
+      this.fx.shake(8, 0.8);
+    } else if (sk.key === 'aegis') {
+      this.buffs.aegis = 8;
+      p.addShield(9999);
     }
   }
 
@@ -430,15 +590,17 @@ export class Battle {
   // ---------- ドロップ ----------
   #rollDrop(e) {
     const cls = e.type === 'boss' ? 'boss' : e.d.class;
-    const ilvl = Math.max(1, this.waveIndex + 1);
+    const ilvl = Math.max(1, (this.opts.depth ?? 0) + this.waveIndex + 1) + this.threat.ilvl;
+    const rarityBoost = this.threat.rarityBoost + (e.elite ? 1 : 0);
     if (cls === 'boss') {
       for (let i = 0; i < DROP.bossCount; i++) {
-        this.#spawnPickup(e.x + (i - 0.5) * 20, e.y - 10, generateItem(Math.random, { ilvl: ilvl + 1, minRarity: DROP.bossMinRarity }));
+        this.#spawnPickup(e.x + (i - 0.5) * 20, e.y - 10, generateItem(Math.random, { ilvl: ilvl + 1, minRarity: DROP.bossMinRarity, rarityBoost }));
       }
       return;
     }
-    if (Math.random() < (DROP[cls] ?? 0.04)) {
-      this.#spawnPickup(e.x, e.y, generateItem(Math.random, { ilvl }));
+    const chance = (DROP[cls] ?? 0.04) * (this.opts.dropMul ?? 1) * (e.elite ? 6 : 1);
+    if (Math.random() < chance) {
+      this.#spawnPickup(e.x, e.y, generateItem(Math.random, { ilvl, rarityBoost, minRarity: e.elite ? 1 : 0 }));
     }
   }
 
@@ -478,7 +640,11 @@ export class Battle {
     const lo = this.lo;
     let mul = lo.dmgMul * (e.air ? lo.airMul : lo.groundMul);
     if (b.crit) mul *= 1.5;
-    return (cls) => b.damage * mul * (ATTR_MUL[b.attr]?.[cls] ?? 1);
+    if (lo.uniques.has('lastStand') && this.baseHp < this.baseMaxHp / 2) mul *= 1.4;
+    return (cls) => {
+      const attr = ATTR_MUL[b.attr]?.[cls] ?? 1;
+      return b.damage * mul * (b.armorPierce ? Math.max(1, attr) : attr); // パイルバンカーは相性の不利を受けない
+    };
   }
 
   #updateBullets(dt) {
@@ -517,10 +683,10 @@ export class Battle {
         if (b.splash) {
           // 副武器：当たった場所で爆発
           b.life = 0;
-          this.explodeAt(b.x, b.y, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en));
+          this.explodeAt(b.x, b.y, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
           break;
         }
-        if (b.fromPlayer && b.crit === undefined) b.crit = Math.random() < this.lo.crit;
+        if (b.fromPlayer && b.crit === undefined) b.crit = Math.random() < this.lo.crit + (this.buffs.focus > 0 ? 0.5 : 0);
         const calc = b.fromPlayer ? this.#playerCalc(b, e) : b.damage;
         const res = e.hit(calc, b);
         if (res === 'blocked') {
@@ -553,7 +719,7 @@ export class Battle {
       }
       if (b.life > 0 && b.y >= GROUND_Y) {
         b.life = 0;
-        if (b.splash) this.explodeAt(b.x, GROUND_Y - 2, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en));
+        if (b.splash) this.explodeAt(b.x, GROUND_Y - 2, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
         else this.fx.spark(b.x, GROUND_Y, 2, '#a5adbd');
       }
     }
@@ -611,10 +777,12 @@ export class Battle {
   result() {
     const won = this.state === 'won';
     // 勝てばクリア報酬つき、負けたらクレジットは半分
-    const credits = won ? this.credits + 300 + this.totalWaves * 20 : Math.floor(this.credits / 2);
+    // 固定ステージ：勝てばクリア報酬つき、負けたらクレジットは半分。ランのマスでは得た分をそのまま返す
+    const run = this.opts.runMode;
+    const credits = run ? this.credits : won ? this.credits + 300 + this.totalWaves * 20 : Math.floor(this.credits / 2);
     return {
       credits,
-      cores: this.cores + (won ? 1 : 0),
+      cores: this.cores + (won && !run ? 1 : 0),
       won: this.state === 'won',
       wave: Math.max(1, this.waveIndex + 1),
       total: this.totalWaves,
@@ -661,11 +829,39 @@ export class Battle {
       ctx.save();
       ctx.translate(bm.x0, bm.y0);
       ctx.rotate(Math.atan2(bm.y1 - bm.y0, bm.x1 - bm.x0));
-      ctx.fillStyle = '#c8b0ff';
+      ctx.fillStyle = bm.color ?? '#c8b0ff';
       ctx.fillRect(0, -w / 2 - 1, len, w + 2);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, -w / 4, len, Math.max(1, w / 2));
       ctx.restore();
+    }
+    // 近接武器の斬撃
+    for (const sl of this.slashes ?? []) {
+      ctx.fillStyle = sl.color;
+      ctx.globalAlpha = Math.min(1, sl.life * 8);
+      for (let i = 0; i <= 10; i++) {
+        const a = -1.1 + (i / 10) * 2.0;
+        const r = sl.reach;
+        ctx.fillRect(Math.round(sl.x + Math.cos(a) * r * sl.facing), Math.round(sl.y + Math.sin(a) * r * 0.7), 2, 2);
+        ctx.fillRect(Math.round(sl.x + Math.cos(a) * (r - 5) * sl.facing), Math.round(sl.y + Math.sin(a) * (r - 5) * 0.7), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const r of this.empRings ?? []) {
+      ctx.fillStyle = '#7fe8ff';
+      const rr = r.r * (1 - r.life / 0.3) + 4;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        ctx.fillRect(Math.round(r.x + Math.cos(a) * rr), Math.round(r.y + Math.sin(a) * rr * 0.6), 2, 1);
+      }
+    }
+    // 支援ドローン
+    for (const d of this.drones) {
+      if (!this.player.alive || d.x === undefined) continue;
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(Math.round(d.x) - 3, Math.round(d.y) - 2, 7, 4);
+      ctx.fillStyle = '#7fe8ff';
+      ctx.fillRect(Math.round(d.x) - 2, Math.round(d.y) - 1, 5, 2);
     }
     for (const pk of this.pickups) {
       const x = Math.round(pk.x);
@@ -686,7 +882,14 @@ export class Battle {
     for (const s of this.enemyShots) drawShot(ctx, s, this.t);
     this.fx.draw(ctx);
 
+    if (this.buffs.aegis > 0) drawBarrier(ctx, { hp: 1, max: 1, flash: 0 }, this.t, '#ffe14d');
     if (this.playing && this.player.alive) drawAim(ctx, this.player, input, this.t);
+    if (this.screenFlash > 0) {
+      ctx.fillStyle = '#fff4d6';
+      ctx.globalAlpha = this.screenFlash;
+      ctx.fillRect(-10, -10, VIEW_W + 20, 300);
+      ctx.globalAlpha = 1;
+    }
 
     if (showHitboxes) {
       ctx.strokeStyle = '#00ff88';
@@ -805,10 +1008,26 @@ function drawFriendly(ctx, b, t) {
     ctx.fillStyle = Math.floor(t * 20) % 2 ? '#ffd44d' : '#ff8a3d';
     ctx.fillRect(x - Math.sign(b.vx || 1) * 2, y - 1, 1, 2);
   } else if (b.kind === 'grenade') {
+    const big = b.look === 'mortar' ? 1 : 0;
     ctx.fillStyle = '#151a26';
-    ctx.fillRect(x - 2, y - 2, 4, 4);
-    ctx.fillStyle = '#3ddc84';
+    ctx.fillRect(x - 2 - big, y - 2 - big, 4 + big * 2, 4 + big * 2);
+    ctx.fillStyle = b.look === 'emp' ? '#7fe8ff' : b.look === 'mortar' ? '#ffd44d' : '#3ddc84';
     ctx.fillRect(x - 1, y - 1, 2, 2);
+  } else if (b.look === 'rocket') {
+    ctx.fillStyle = '#e8ecf5';
+    ctx.fillRect(x - 2, y - 1, 5, 3);
+    ctx.fillStyle = Math.floor(t * 20) % 2 ? '#ffd44d' : '#ff8a3d';
+    ctx.fillRect(x - Math.sign(b.vx || 1) * 4, y, 2, 1);
+  } else if (b.look === 'plasma') {
+    ctx.fillStyle = '#c8b0ff';
+    ctx.fillRect(x - 2, y - 2, 5, 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - 1, y - 1, 3, 3);
+  } else if (b.look === 'flamer') {
+    const age = 1 - b.life / (b.maxLife ?? 1);
+    ctx.fillStyle = age < 0.3 ? '#fff4d6' : age < 0.6 ? '#ffd44d' : '#ff5a2a';
+    const sz = 2 + Math.floor(age * 3);
+    ctx.fillRect(x - 1, y - 1, sz, sz);
   } else if (b.look === 'laser' || b.look === 'railgun') {
     // 光線：進行方向に長く伸ばす
     const len = b.look === 'railgun' ? 14 : 7;
@@ -821,10 +1040,10 @@ function drawFriendly(ctx, b, t) {
   }
 }
 
-function drawBarrier(ctx, b, t) {
+function drawBarrier(ctx, b, t, color) {
   // 拠点を覆う半円のドーム。残量が減るほど薄く、受けた瞬間は明るく
   const alpha = 0.25 + 0.5 * (b.hp / b.max) + (b.flash > 0 ? 0.3 : 0);
-  ctx.fillStyle = b.flash > 0 ? '#e8ffff' : '#7fe8ff';
+  ctx.fillStyle = color ?? (b.flash > 0 ? '#e8ffff' : '#7fe8ff');
   ctx.globalAlpha = Math.min(1, alpha);
   const steps = 40;
   for (let i = 0; i <= steps; i++) {

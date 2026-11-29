@@ -26,7 +26,7 @@ async def main():
         pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_timeout(300)
         print("seeded items", await pg.evaluate(SEED_SAVE))
-        await pg.goto(URL + "?debug=1"); await pg.wait_for_timeout(400)
+        await pg.goto(URL + "?debug=1&stage=1"); await pg.wait_for_timeout(400)
         g = lambda e: pg.evaluate(f"(()=>{{const g=window.__game;return {e};}})()")
 
         # ガレージ：主武器をレールガン、副武器をミサイル、脚を重量脚に
@@ -42,7 +42,7 @@ async def main():
         print("saved equipped:", saved)
 
         # 再読み込みしても装備が残っているか
-        await pg.goto(URL + "?debug=1"); await pg.wait_for_timeout(300)
+        await pg.goto(URL + "?debug=1&stage=1"); await pg.wait_for_timeout(300)
         await pg.click("#btn-garage"); await pg.wait_for_timeout(100)
         print("after reload slot names:", await pg.evaluate("[...document.querySelectorAll('.equip-list b')].map(b => b.textContent).join(' / ')"))
         await pg.click("#btn-garage-sortie"); await pg.wait_for_timeout(200)
@@ -84,7 +84,7 @@ async def main():
         # iPhone（回転表示）でガレージ
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, user_agent=UA)
         mp = await ctx.new_page(); mp.on("pageerror", lambda e: errs.append(str(e)))
-        await mp.goto(URL); await mp.evaluate(SEED_SAVE); await mp.goto(URL); await mp.wait_for_timeout(300)
+        await mp.goto(URL); await mp.evaluate(SEED_SAVE); await mp.goto(URL + "?stage=1"); await mp.wait_for_timeout(300)
         await mp.tap("#btn-garage"); await mp.wait_for_timeout(200)
         await mp.tap(".equip-list button >> nth=0"); await mp.wait_for_timeout(100)
         await mp.screenshot(path=f"{OUT}/m3_iphone_garage.png")

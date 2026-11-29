@@ -51,11 +51,18 @@
         <p>右から来る敵ロボットを倒して、左の拠点を守り抜け。</p>
         <div class="btn-row">
           <button id="btn-start" class="primary" type="button">出撃</button>
+          <button id="btn-continue" class="primary" type="button" hidden>続きから</button>
           <button id="btn-garage" class="secondary" type="button">ガレージ</button>
         </div>
         <p class="hint" id="start-hint"></p>
       </div>
     </div>
+
+    <!-- ラン：出撃準備・作戦マップ・強化カード・マスの中身（闇市など） -->
+    <div id="sortie" class="screen" hidden></div>
+    <div id="map" class="screen" hidden></div>
+    <div id="pick" class="screen" hidden></div>
+    <div id="node" class="screen" hidden></div>
 
     <!-- 勝敗の画面 -->
     <div id="result" class="screen" hidden>

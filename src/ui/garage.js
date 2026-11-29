@@ -1,8 +1,9 @@
 // ガレージ画面：装備・ショップ・分解と強化・機体・（デバッグ）
 import {
   SLOTS, slotKind, BASES, describeItem, RARITIES, rarityIndex, MODULE_SLOTS,
-  dismantleValue, upgradeCost, shopPrice, generateItem, UPGRADE,
+  dismantleValue, upgradeCost, shopPrice, generateItem, UPGRADE, weaponDps, rarityOf,
 } from '../data/parts.js';
+import { RESEARCH, researchLevel } from '../data/research.js';
 import { FRAMES, SKILLS } from '../data/frames.js';
 import { computeLoadout } from '../game/loadout.js';
 import { addItems, refreshShop, resetSave, shopLevel } from '../save.js';
@@ -59,7 +60,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
     }
     c.style.setProperty('--rarity', d.rarity.color);
     const head = el('span', 'part-head');
-    head.append(el('span', 'part-name', d.name), el('span', 'part-meta', `${d.rarity.name}・Lv${item.ilvl}・重さ${d.weight}`));
+    head.append(el('span', 'part-name', d.name), el('span', 'part-meta', `${d.coded ? `${d.typeName}・` : ''}${d.rarity.name}・Lv${item.ilvl}・重さ${d.weight}`));
     c.append(head);
     for (const line of d.lines) c.append(el('span', line.startsWith('★') ? 'part-line special' : 'part-line', line));
     if (equipped) c.append(el('span', 'part-badge', '装備中'));
@@ -80,7 +81,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
     const slots = SLOTS.filter((s) => !s.minModules || frame.modules >= s.minModules);
     if (!slots.some((s) => s.key === selectedSlot)) selectedSlot = 'main';
 
-    const dps = Math.round((lo.main.damage * lo.main.pellets * lo.dmgMul) / lo.main.interval);
+    const dps = Math.round(weaponDps(lo.main) * lo.dmgMul);
     const summary = el('div', 'summary');
     for (const [k, v] of [
       ['機体', frame.name],
@@ -240,14 +241,17 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
 
   // ---------- 機体 ----------
   function renderFrames(box) {
-    box.append(el('p', 'note', 'コア結晶で新しい機体を解放できます。コア結晶はボスを倒すと1個、ステージをクリアするともう1個手に入ります。'));
+    box.append(el('p', 'note', 'コア結晶で新しい機体を解放できます。コア結晶はボスを倒すと1個、作戦を成功させるともう1個手に入ります。名前付きの機体は、決められた脅威レベルをクリアすると解放できるようになります。'));
     const grid = el('div', 'frame-list');
     for (const [key, f] of Object.entries(FRAMES)) {
       const owned = save.frames.includes(key);
       const using = save.frame === key;
       const c = el('div', `frame-card${using ? ' using' : ''}`);
+      const r = rarityOf(f.rarity);
       c.style.setProperty('--frame', f.palette.B);
-      c.append(el('b', 'frame-name', f.name), el('span', 'frame-desc', f.desc));
+      c.style.setProperty('--rarity', r.color);
+      const nm = el('b', 'frame-name', rarityIndex(f.rarity) >= 4 ? `《${f.name}》` : f.name);
+      c.append(nm, el('span', 'frame-rarity', r.name), el('span', 'frame-desc', f.desc));
       const stats = [
         `HP ×${f.hpMul}`,
         `速さ ×${f.speedMul}`,
@@ -262,6 +266,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
         save.frame = key;
         changed();
       }));
+      else if (f.req && (save.stats.threatCleared ?? 0) < f.req) c.append(el('span', 'frame-lock', `脅威レベル ${f.req} をクリアすると解放できます（コア結晶 ${f.cost}）`));
       else c.append(btn(`解放（コア結晶 ${f.cost}）`, 'small-btn buy', () => {
         if (save.cores < f.cost) return;
         save.cores -= f.cost;
@@ -269,6 +274,33 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
         save.frame = key;
         changed();
       }, { disabled: save.cores < f.cost }));
+      grid.append(c);
+    }
+    box.append(grid);
+  }
+
+  // ---------- 研究 ----------
+  function renderResearch(box) {
+    box.append(el('p', 'note', 'コア結晶を使って、出撃をずっと有利にする研究を進めます。機体の解放とコア結晶を取り合うので、計画的に。'));
+    const grid = el('div', 'frame-list');
+    for (const [key, r] of Object.entries(RESEARCH)) {
+      const lv = researchLevel(save, key);
+      const max = r.levels.length;
+      const c = el('div', 'frame-card research-card');
+      c.append(el('b', 'frame-name', r.name), el('span', 'frame-desc', r.desc));
+      const pips = el('span', 'pips');
+      for (let i = 0; i < max; i++) pips.append(el('i', i < lv ? 'on' : ''));
+      c.append(pips);
+      if (lv >= max) c.append(el('span', 'frame-state', '完了'));
+      else {
+        const cost = r.levels[lv];
+        c.append(btn(`研究する（コア結晶 ${cost}）`, 'small-btn buy', () => {
+          if (save.cores < cost) return;
+          save.cores -= cost;
+          save.research = { ...save.research, [key]: lv + 1 };
+          changed();
+        }, { disabled: save.cores < cost }));
+      }
       grid.append(c);
     }
     box.append(grid);
@@ -337,6 +369,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
       btn('素材 +500', 'small-btn', () => { save.materials += 500; changed(); }),
       btn('コア結晶 +5', 'small-btn', () => { save.cores += 5; changed(); }),
       btn('機体をすべて解放', 'small-btn', () => { save.frames = Object.keys(FRAMES); changed(); }),
+      btn('脅威レベルを最大に', 'small-btn', () => { save.stats.threatCleared = 9; changed(); }),
       btn('ショップを入れ替え（無料）', 'small-btn', () => { refreshShop(save); changed(); }),
     );
     box.append(money);
@@ -388,6 +421,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
       ['shop', 'ショップ'],
       ['forge', '分解・強化'],
       ['frames', '機体'],
+      ['research', '研究'],
       ...(debugOn ? [['debug', 'デバッグ']] : []),
     ];
     root.querySelector('#garage-tabs').replaceChildren(
@@ -407,7 +441,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
     const scroll = box.querySelector('.inv-list')?.scrollTop ?? 0;
     box.replaceChildren();
     box.dataset.tab = tab;
-    ({ equip: renderEquip, shop: renderShop, forge: renderForge, frames: renderFrames, debug: renderDebug })[tab](box);
+    ({ equip: renderEquip, shop: renderShop, forge: renderForge, frames: renderFrames, research: renderResearch, debug: renderDebug })[tab](box);
     const list = box.querySelector('.inv-list');
     if (list) list.scrollTop = scroll; // 操作のたびに一覧の先頭へ戻らないように
     if (flashText && tab === 'debug') {

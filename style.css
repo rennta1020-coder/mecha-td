@@ -336,7 +336,7 @@ html, body {
 }
 .tab.active { opacity: 1; border-bottom-color: var(--accent); }
 #garage-content { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
-#garage-content[data-tab='frames'], #garage-content[data-tab='debug'] { overflow-y: auto; touch-action: pan-x pan-y; }
+#garage-content[data-tab='frames'], #garage-content[data-tab='debug'], #garage-content[data-tab='research'] { overflow-y: auto; touch-action: pan-x pan-y; }
 .note { margin: 0; font-size: 12px; opacity: 0.75; }
 .warn { margin: 0; color: #ff8a5c; font-size: 12px; }
 .tab-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -423,7 +423,12 @@ html, body {
   font-size: 12px;
 }
 .frame-card.using { border-color: var(--accent); border-top-color: var(--frame); background: rgba(77, 141, 255, 0.12); }
-.frame-name { font-size: 16px; }
+.frame-name { font-size: 16px; color: var(--rarity, var(--ink)); }
+.frame-rarity { font-size: 10px; color: var(--rarity); }
+.frame-lock { font-size: 11px; color: #ff8a5c; }
+.pips { display: flex; gap: 4px; }
+.pips i { width: 14px; height: 6px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); }
+.pips i.on { background: #ffd44d; }
 .frame-desc, .frame-stats { opacity: 0.8; }
 .frame-skill { color: #ffd44d; }
 .frame-state { color: var(--accent); font-weight: 700; }
@@ -447,6 +452,105 @@ html, body {
   .garage-title { font-size: 16px; }
   .stat { font-size: 12px; }
   .tab { min-height: 32px; font-size: 13px; }
+}
+
+/* ---------- ラン：出撃準備・マップ・カード・マスの中身 ---------- */
+.sortie-panel { max-width: 520px; }
+.threat-row { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 6px 0 12px; }
+.threat-value { font: 800 22px/1 system-ui, sans-serif; color: #ffd44d; min-width: 170px; }
+#map { background: rgba(8, 11, 19, 0.97); place-items: stretch; }
+.map-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: calc(8px + var(--safe-t)) calc(14px + var(--safe-r)) calc(8px + var(--safe-b)) calc(14px + var(--safe-l));
+  gap: 6px;
+}
+.map-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.map-title { margin: 0; font: 800 18px/1 system-ui, sans-serif; }
+.map-retreat { margin-left: auto; }
+.map-area { position: relative; flex: 1; min-height: 120px; }
+.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-lines line { stroke: rgba(255, 255, 255, 0.16); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 4 4; }
+.map-lines line.walked { stroke: #4d8dff; stroke-dasharray: none; }
+.map-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid var(--node);
+  background: #121828;
+  color: var(--node);
+  font: 700 20px/1 system-ui, sans-serif;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.map-node .node-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 2px;
+  font-size: 10px;
+  white-space: nowrap;
+  color: var(--ink);
+  opacity: 0.8;
+}
+.map-node.locked { opacity: 0.35; }
+.map-node.visited { opacity: 0.55; background: #1c2a4d; }
+.map-node.current { box-shadow: 0 0 0 3px #4d8dff; opacity: 1; }
+.map-node.available { animation: pulse 1.2s ease-in-out infinite; cursor: pointer; }
+.map-node:disabled { cursor: default; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 212, 77, 0.35); } }
+@media (prefers-reduced-motion: reduce) { .map-node.available { animation: none; box-shadow: 0 0 0 3px rgba(255, 212, 77, 0.5); } }
+.map-cards { display: flex; gap: 5px; flex-wrap: wrap; max-height: 56px; overflow-y: auto; touch-action: pan-x pan-y; }
+.card-chip { font-size: 11px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--tag); }
+.card-chip.synergy { background: color-mix(in srgb, var(--tag) 25%, transparent); font-weight: 700; }
+.pick-panel { max-width: 860px; }
+.card-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 8px 0 12px; }
+.pick-card {
+  width: 180px;
+  min-height: 128px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 2px solid var(--rarity);
+  border-top: 6px solid var(--tag);
+  background: #141a28;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.card-tag { font-size: 10px; color: var(--tag); }
+.card-name { font-size: 17px; color: var(--rarity); }
+.card-desc { font-size: 13px; line-height: 1.4; }
+.node-panel { max-width: 620px; }
+.node-text { font-size: 14px; opacity: 0.85; }
+.node-options { display: flex; flex-direction: column; gap: 6px; }
+.node-option {
+  text-align: left;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-left: 4px solid var(--rarity, #4d8dff);
+  background: #141a28;
+  color: var(--ink);
+  font: 700 14px/1.3 system-ui, sans-serif;
+}
+.node-option .sub { display: block; font-weight: 400; font-size: 12px; opacity: 0.8; }
+.node-option:disabled { opacity: 0.4; }
+
+@container game (max-height: 420px) {
+  .pick-card { width: 160px; min-height: 104px; padding: 9px; }
+  .card-name { font-size: 15px; }
+  .card-row { margin: 4px 0 8px; }
+  .map-node { width: 38px; height: 38px; font-size: 16px; }
+  .node-option { min-height: 44px; padding: 6px 10px; }
 }
 
 #debug {
