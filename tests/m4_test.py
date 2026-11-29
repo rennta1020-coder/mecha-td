@@ -22,7 +22,7 @@ async def main():
         pg = await b.new_page(viewport={"width": 1280, "height": 720})
         pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.evaluate(OLD_SAVE)
-        await pg.goto(URL + "?r=1#debug"); await pg.wait_for_timeout(400)
+        await pg.goto(URL + "?r=1&stage=1#debug"); await pg.wait_for_timeout(400)
         g = lambda e: pg.evaluate(f"(()=>{{const g=window.__game;return {e};}})()")
         sv = lambda e: pg.evaluate(f"(()=>{{const s=JSON.parse(localStorage.getItem('mecha-td-save-v1'));return {e};}})()")
 
@@ -68,7 +68,7 @@ async def main():
 
         # 機体：砲撃型を解放（コア4）
         await pg.click("#garage-tabs .tab >> text=機体"); await pg.wait_for_timeout(100)
-        await pg.click(".frame-card >> nth=3 >> .small-btn")
+        await pg.click(".frame-card:has-text('砲撃型') .small-btn")
         print("frame:", await sv("[s.frame, s.frames.join(','), s.cores]"))
         await pg.screenshot(path=f"{OUT}/m4_frames.png")
         await pg.click("#garage-tabs .tab >> text=装備")
@@ -97,7 +97,7 @@ async def main():
         # iPhone：ガレージのタブとスキルボタン
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, user_agent=UA)
         mp = await ctx.new_page(); mp.on("pageerror", lambda e: errs.append(str(e)))
-        await mp.goto(URL); await mp.wait_for_timeout(300)
+        await mp.goto(URL + "?stage=1"); await mp.wait_for_timeout(300)
         await mp.tap("#btn-garage"); await mp.wait_for_timeout(100)
         for _ in range(5): await mp.tap("#garage-title")
         print("iphone debug tab after 5 taps:", await mp.locator("#garage-tabs .tab >> text=デバッグ").count())

@@ -53,7 +53,7 @@ export class Player {
     if (this.hp <= 0) {
       this.hp = 0;
       this.dead = true;
-      this.respawnTimer = PLAYER.respawnTime;
+      this.respawnTimer = Math.max(2, PLAYER.respawnTime - (this.lo.respawnCut ?? 0));
       this.boosting = false;
       return true;
     }
@@ -128,8 +128,10 @@ export class Player {
     // ブースト
     const wantBoost = input.boostHeld;
     this.boosting = wantBoost && (this.boosting ? this.boostEnergy > 0 : this.boostEnergy >= b.minToStart);
+    const flying = this.buffs?.flight > 0;
+    if (flying && wantBoost) this.boosting = true;
     if (this.boosting) {
-      this.boostEnergy = Math.max(0, this.boostEnergy - b.drain * dt);
+      if (!flying) this.boostEnergy = Math.max(0, this.boostEnergy - b.drain * dt);
       this.boostCooldown = b.regenDelay;
       if (this.boostEnergy <= 0) this.boosting = false;
     } else if (this.boostCooldown > 0) {
@@ -144,13 +146,14 @@ export class Player {
       this.dashTime -= dt;
       this.vx = this.facing * 380;
       this.vy = 0;
-    } else if (this.boosting && !this.onGround) this.vx = move * b.airSpeed * speedRatio;
+    } else if (this.boosting && !this.onGround) this.vx = move * b.airSpeed * speedRatio * (flying ? 1.35 : 1);
     else if (this.boosting) this.vx = move * lo.speed * b.groundSpeedMul;
     else this.vx = move * lo.speed;
 
     // 縦移動
     if (this.dashTime > 0) this.vy = 0;
     else if (this.boosting && !this.onGround) this.vy += (b.airLift - this.vy) * Math.min(1, dt * 8);
+    else if (this.lo.hover && this.vy > 0) this.vy = Math.min(70, this.vy + PLAYER.gravity * 0.35 * dt); // ホバー脚：ゆっくり降りる
     else this.vy = Math.min(PLAYER.maxFall, this.vy + PLAYER.gravity * dt);
 
     this.x = Math.max(PLAYER.minX, Math.min(PLAYER.maxX, this.x + this.vx * dt));
@@ -174,27 +177,55 @@ export class Player {
     const deg = Math.atan2(-(input.aim.y - o.y), (input.aim.x - o.x) * this.facing) / DEG;
     this.aimDeg = Math.max(AIM.minDeg, Math.min(AIM.maxDeg, deg));
 
-    // 自動射撃（主武器）
+    // 自動射撃（主武器）。近接武器は届く範囲に敵がいるときだけ振る
     const w = lo.main;
+    const interval = w.interval / (this.buffs?.overdrive > 0 ? 2 : 1);
     this.fireTimer = Math.max(canFire ? -1 : 0, this.fireTimer - dt);
-    if (canFire && this.fireTimer <= 0) {
-      this.fireTimer += w.interval;
-      this.shotCount++;
-      const m = this.muzzle;
-      const base = Math.atan2(this.aimDir.y, this.aimDir.x);
-      const pierce = lo.uniques.has('pierce3') && this.shotCount % 3 === 0 ? 99 : w.pierce;
-      for (let i = 0; i < w.pellets; i++) {
-        const spread = w.pellets > 1 ? (i / (w.pellets - 1) - 0.5) * w.spread * 2 + (Math.random() - 0.5) * 0.05 : 0;
-        const a = base + spread;
-        fire({
-          x: m.x, y: m.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed,
-          damage: w.damage, attr: w.attr, life: w.range / w.speed, pierce, look: w.look,
-          fromPlayer: true, color: ATTRS[w.attr].color,
-        });
+    if (this.burstLeft > 0) {
+      // アサルトライフルの連射の続き
+      this.burstTimer -= dt;
+      if (this.burstTimer <= 0) {
+        this.burstLeft--;
+        this.burstTimer = w.burstGap;
+        this.#shoot(w, fire);
       }
-      this.recoil = 1;
+    } else if (canFire && this.fireTimer <= 0) {
+      this.fireTimer += interval;
+      this.shotCount++;
+      if (w.melee) {
+        fire({ melee: true, damage: w.damage, attr: w.attr, armorPierce: w.armorPierce });
+        this.swing = 1;
+      } else {
+        this.#shoot(w, fire);
+        if (w.burst > 1) {
+          this.burstLeft = w.burst - 1;
+          this.burstTimer = w.burstGap;
+        }
+      }
     }
+    this.swing = Math.max(0, (this.swing ?? 0) - dt * 6);
     this.recoil = Math.max(0, this.recoil - dt * 12);
+  }
+
+  #shoot(w, fire) {
+    const lo = this.lo;
+    const m = this.muzzle;
+    const base = Math.atan2(this.aimDir.y, this.aimDir.x);
+    const pierce = lo.uniques.has('pierce3') && this.shotCount % 3 === 0 ? 99 : w.pierce;
+    const pellets = w.pellets ?? 1;
+    for (let i = 0; i < pellets; i++) {
+      let spread = 0;
+      if (pellets > 1) spread = (i / (pellets - 1) - 0.5) * Math.max(w.spread, 0.12) * 2;
+      spread += (Math.random() - 0.5) * (w.spread && pellets === 1 ? w.spread * 2 : 0.05 * (pellets > 1 ? 1 : 0));
+      const a = base + spread;
+      const life = w.range / w.speed;
+      fire({
+        x: m.x, y: m.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed,
+        damage: w.damage, attr: w.attr, life, maxLife: life, pierce, look: w.look, splash: w.splash,
+        fromPlayer: true, color: ATTRS[w.attr].color,
+      });
+    }
+    this.recoil = 1;
   }
 
   draw(ctx, sprites, t) {
@@ -235,7 +266,70 @@ export class Player {
 
     ctx.drawImage(s, left, top);
 
-    // 機体ごとの装備：重装型は肩の装甲、砲撃型は背中の砲身
+    // ホバー脚の噴射
+    if (look.legs === 'hover' && Math.floor(t * 20) % 2 === 0) {
+      ctx.fillStyle = '#7fe8ff';
+      ctx.fillRect(left + 4, top + s.height - 1, 4, 1);
+      ctx.fillRect(left + 10, top + s.height - 1, 4, 1);
+    }
+    // 機体ごとの装備：重装型は肩の装甲、砲撃型は背中の砲身、名前付き機体は専用の飾り
+    const f = this.lo.frame;
+    if (f === 'archangel') {
+      // 光の翼
+      const flap = Math.round(Math.sin(t * 6) * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(left - 6, top + 4 + flap, 7, 2);
+      ctx.fillRect(left - 9, top + 2 + flap, 6, 2);
+      ctx.fillRect(left - 11, top + flap, 5, 2);
+      ctx.fillStyle = '#ffe14d';
+      ctx.fillRect(left - 4, top + 7 + flap, 5, 1);
+      ctx.globalAlpha = 1;
+    } else if (f === 'behemoth') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 4, top - 3, 3, 4);
+      ctx.fillRect(left + 11, top - 3, 3, 4);
+      ctx.fillStyle = '#c89060';
+      ctx.fillRect(left + 5, top - 2, 1, 2);
+      ctx.fillRect(left + 12, top - 2, 1, 2);
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 10, top + 4, 8, 7);
+      ctx.fillStyle = '#7a4a2a';
+      ctx.fillRect(left + 11, top + 5, 6, 5);
+    } else if (f === 'ragnarok') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left - 2, top - 5, 5, 16);
+      ctx.fillStyle = '#ffd44d';
+      ctx.fillRect(left - 1, top - 4, 1, 14);
+      ctx.fillStyle = Math.floor(t * 4) % 2 ? '#ff3a3a' : '#ffd44d';
+      ctx.fillRect(left + 8, top + 8, 2, 2);
+    } else if (f === 'aegis') {
+      // 腕の盾
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 13, top + 6, 6, 10);
+      ctx.fillStyle = '#e8f4ff';
+      ctx.fillRect(left + 14, top + 7, 4, 8);
+      ctx.fillStyle = '#7fe8ff';
+      ctx.fillRect(left + 15, top + 9, 2, 4);
+    } else if (f === 'sniper') {
+      ctx.fillStyle = '#7fe8ff';
+      ctx.fillRect(left + 11, top + 2, 2, 1);
+    } else if (f === 'support') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 2, top - 6, 1, 8);
+      ctx.fillStyle = Math.floor(t * 3) % 2 ? '#3ddc84' : '#a0f0c8';
+      ctx.fillRect(left + 1, top - 7, 3, 2);
+    } else if (f === 'aerial') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left - 3, top + 6, 6, 3);
+      ctx.fillStyle = '#d0d8f0';
+      ctx.fillRect(left - 2, top + 7, 4, 1);
+    } else if (f === 'assault') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 12, top + 4, 6, 4);
+      ctx.fillStyle = '#ffb08a';
+      ctx.fillRect(left + 13, top + 5, 4, 2);
+    }
     if (this.lo.frame === 'heavy') {
       ctx.fillStyle = '#151a26';
       ctx.fillRect(left + 11, top + 5, 6, 5);
@@ -271,17 +365,83 @@ export class Player {
     ctx.save();
     ctx.translate(2, Math.round(this.y - 14) + bob);
     ctx.rotate(-a);
-    drawWeapon(ctx, look.main, back);
+    drawWeapon(ctx, look.main, back, this.swing ?? 0, t);
     ctx.restore();
     ctx.restore();
   }
 }
 
-function drawWeapon(ctx, look, back) {
+function drawWeapon(ctx, look, back, swing, t) {
   const r = (c, x, y, w, h) => {
     ctx.fillStyle = c;
     ctx.fillRect(x - back, y, w, h);
   };
+  if (look === 'blade') {
+    // ビームブレード：振るたびに刃が前へ伸びる
+    const len = 16 + Math.round(swing * 6);
+    r('#151a26', -2, -2, 7, 4);
+    r('#6b7487', -1, -1, 5, 2);
+    r(Math.floor(t * 20) % 2 ? '#7fe8ff' : '#c8f8ff', 5, -2, len, 3);
+    r('#ffffff', 5, -1, len, 1);
+    return;
+  }
+  if (look === 'pile') {
+    const out = Math.round(swing * 10);
+    r('#151a26', -3, -4, 15, 8);
+    r('#6b7487', -2, -3, 13, 6);
+    r('#a5adbd', -2, -3, 13, 1);
+    r('#151a26', 11, -2, 4 + out, 4);
+    r('#ffd44d', 12, -1, 3 + out, 2);
+    return;
+  }
+  if (look === 'rifle') {
+    r('#151a26', -3, -3, 19, 6);
+    r('#4a5061', -2, -2, 17, 4);
+    r('#a5adbd', -2, -2, 17, 1);
+    r('#151a26', 4, 2, 3, 3);
+    return;
+  }
+  if (look === 'gatling') {
+    r('#151a26', -3, -4, 20, 8);
+    r('#6b7487', -2, -3, 18, 6);
+    const spin = Math.floor(t * 30) % 2;
+    r('#a5adbd', 6, -3 + spin, 12, 1);
+    r('#a5adbd', 6, 0 + spin, 12, 1);
+    return;
+  }
+  if (look === 'sniper') {
+    r('#151a26', -3, -2, 26, 4);
+    r('#4a5061', -2, -1, 24, 2);
+    r('#151a26', 2, -5, 7, 3);
+    r('#7fe8ff', 3, -4, 5, 1);
+    return;
+  }
+  if (look === 'pulse') {
+    r('#151a26', -3, -4, 18, 8);
+    r('#3f7fe0', -2, -3, 16, 2);
+    r('#3f7fe0', -2, 1, 16, 2);
+    r('#7fe8ff', 13, -3, 2, 6);
+    return;
+  }
+  if (look === 'plasma') {
+    r('#151a26', -3, -4, 17, 8);
+    r('#43307a', -2, -3, 15, 6);
+    r(Math.floor(t * 8) % 2 ? '#c8b0ff' : '#ffffff', 11, -2, 3, 4);
+    return;
+  }
+  if (look === 'rocket') {
+    r('#151a26', -4, -4, 20, 8);
+    r('#4f6a3a', -3, -3, 18, 6);
+    r('#151a26', 13, -3, 2, 6);
+    r('#ff8a3d', -4, -1, 1, 2);
+    return;
+  }
+  if (look === 'flamer') {
+    r('#151a26', -3, -3, 16, 6);
+    r('#7d2330', -2, -2, 14, 4);
+    r('#ffd44d', 12, -1, 2, 2);
+    return;
+  }
   if (look === 'laser') {
     r('#151a26', -3, -3, 18, 6);
     r('#3f7fe0', -2, -2, 14, 4);

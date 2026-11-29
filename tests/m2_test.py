@@ -12,7 +12,7 @@ async def main():
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         pg = await b.new_page(viewport={"width": 1280, "height": 720})
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        await pg.goto(URL + "?debug=1"); await pg.wait_for_timeout(400)
+        await pg.goto(URL + "?debug=1&stage=1"); await pg.wait_for_timeout(400)
         g = lambda e: pg.evaluate(f"(()=>{{const g=window.__game;return {e};}})()")
         await pg.click("#btn-start"); await pg.wait_for_timeout(300)
         print("preview:", await pg.text_content("#prep-preview"))
@@ -56,7 +56,7 @@ async def main():
         # iPhone（回転表示）での準備画面
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, user_agent=UA)
         mp = await ctx.new_page(); mp.on("pageerror", lambda e: errs.append(str(e)))
-        await mp.goto(URL); await mp.wait_for_timeout(400)
+        await mp.goto(URL + "?stage=1"); await mp.wait_for_timeout(400)
         await mp.tap("#btn-start"); await mp.wait_for_timeout(200)
         await mp.tap("#slots button >> nth=0"); await mp.wait_for_timeout(200)
         await mp.screenshot(path=f"{OUT}/m2_iphone_prep.png")

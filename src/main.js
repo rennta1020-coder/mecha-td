@@ -10,7 +10,12 @@ import { TURRET } from './config.js';
 import { loadSave, writeSave, addItems, refreshShop } from './save.js';
 import { computeLoadout } from './game/loadout.js';
 import { createGarage } from './ui/garage.js';
-import { describeItem, RARITIES } from './data/parts.js';
+import { describeItem, RARITIES, generateItem } from './data/parts.js';
+import { newRun, makeStage, threatMods, MAX_THREAT } from './run/run.js';
+import { cardBonuses, drawCards, CARDS } from './data/cards.js';
+import { researchBonuses } from './data/research.js';
+import { EVENTS } from './data/events.js';
+import { renderSortie, renderMap, renderCardPick, renderNodePanel, partOptionLabel } from './ui/run-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -71,6 +76,7 @@ input.onTouchModeChange = resize;
 
 const sprites = loadSprites();
 const RANGE_MODE = params.get('range') === '1'; // ?range=1 で M0 の試射場
+const CLASSIC = params.get('stage') === '1'; // ?stage=1 でランを使わない固定ステージ（確認・テスト用）
 
 // ---------- シーン ----------
 let scene;
@@ -82,14 +88,16 @@ const persist = () => writeSave(save);
 const garage = createGarage($('garage'), save, persist, { debug: DEBUG });
 
 function openGarage() {
-  $('start').hidden = true;
-  $('result').hidden = true;
-  $('garage').hidden = false;
+  showScreen('garage');
   garage.render();
 }
-function closeGarage() {
-  $('garage').hidden = true;
-  $('start').hidden = false;
+
+const SCREENS = ['start', 'result', 'garage', 'sortie', 'map', 'pick', 'node'];
+function showScreen(id) {
+  for (const sId of SCREENS) $(sId).hidden = sId !== id;
+  app.classList.add('menu');
+  $('btn-pause').hidden = true;
+  $('prep-ui').hidden = true;
 }
 
 function newBattle() {
@@ -124,16 +132,21 @@ function onBattleEvent(type, info) {
   }
   if (type === 'won' || type === 'lost') {
     $('btn-pause').hidden = true;
-    keepLoot(info);
-    // 爆発を少し見せてから結果を出す
-    setTimeout(() => showResult(info), type === 'lost' ? 1400 : 900);
+    const runMode = !!scene.opts?.runMode;
+    if (!runMode) keepLoot(info);
+    // 爆発を少し見せてから次へ
+    setTimeout(() => (runMode ? nodeFinished(info) : showResult(info)), type === 'lost' ? 1400 : 900);
   }
 }
 
 // 勝てば回収したパーツをすべて、負けたらレア度の高い順に2個だけ持ち帰る
-function keepLoot(r) {
+function keptItems(loot, won) {
   const order = (it) => RARITIES.findIndex((x) => x.key === it.rarity);
-  const kept = r.won ? r.loot : [...r.loot].sort((a, b) => order(b) - order(a) || b.ilvl - a.ilvl).slice(0, 2);
+  return won ? loot : [...loot].sort((a, b) => order(b) - order(a) || b.ilvl - a.ilvl).slice(0, 2);
+}
+
+function keepLoot(r) {
+  const kept = keptItems(r.loot, r.won);
   r.kept = kept;
   addItems(save, kept);
   save.credits += r.credits;
@@ -145,25 +158,8 @@ function keepLoot(r) {
   persist();
 }
 
-function showResult(r) {
-  app.classList.add('menu');
-  const title = $('result-title');
-  title.textContent = r.won ? '防衛成功' : '拠点陥落';
-  title.className = `title ${r.won ? 'win' : 'lose'}`;
-  const min = Math.floor(r.time / 60);
-  const sec = String(Math.floor(r.time % 60)).padStart(2, '0');
-  const rows = [
-    ['到達ウェーブ', `${r.wave} / ${r.total}`],
-    ['撃破数', `${r.kills}`],
-    ['拠点の残りHP', `${Math.ceil(r.baseHp)}`],
-    ['自機の撃破された回数', `${r.deaths}`],
-    ['命中率', `${Math.round(r.accuracy * 100)}%`],
-    ['時間', `${min}:${sec}`],
-    ['クレジット', `+${r.credits}${r.won ? '' : '（半分）'}`],
-  ];
-  if (r.cores) rows.push(['コア結晶', `+${r.cores}`]);
-  const table = $('result-stats');
-  table.replaceChildren(
+function fillTable(rows) {
+  $('result-stats').replaceChildren(
     ...rows.map(([k, v]) => {
       const tr = document.createElement('tr');
       const th = document.createElement('th');
@@ -174,6 +170,37 @@ function showResult(r) {
       return tr;
     }),
   );
+}
+
+function showResult(r) {
+  showScreen('result');
+  const title = $('result-title');
+  title.textContent = r.won ? (r.run ? '作戦成功' : '防衛成功') : (r.run ? '作戦失敗' : '拠点陥落');
+  title.className = `title ${r.won ? 'win' : 'lose'}`;
+  const min = Math.floor(r.time / 60);
+  const sec = String(Math.floor(r.time % 60)).padStart(2, '0');
+  const rows = r.run
+    ? [
+        ['脅威レベル', `${r.threat}`],
+        ['突破したマス', `${r.nodes} / 7`],
+        ['撃破数', `${r.kills}`],
+        ['拠点の残りHP', `${Math.ceil(r.baseHp)}`],
+        ['強化カード', `${r.cards}枚`],
+        ['時間', `${min}:${sec}`],
+        ['クレジット', r.won ? `+${r.credits}（クリア報酬込み）` : `+${r.credits}（獲得分の半分）`],
+      ]
+    : [
+        ['到達ウェーブ', `${r.wave} / ${r.total}`],
+        ['撃破数', `${r.kills}`],
+        ['拠点の残りHP', `${Math.ceil(r.baseHp)}`],
+        ['自機の撃破された回数', `${r.deaths}`],
+        ['命中率', `${Math.round(r.accuracy * 100)}%`],
+        ['時間', `${min}:${sec}`],
+        ['クレジット', `+${r.credits}${r.won ? '' : '（半分）'}`],
+      ];
+  if (r.cores) rows.push(['コア結晶', `+${r.cores}`]);
+  if (r.unlocked) rows.push(['解放', r.unlocked]);
+  fillTable(rows);
   const lootBox = $('result-loot');
   lootBox.replaceChildren();
   $('result-side').hidden = r.loot.length === 0;
@@ -191,15 +218,11 @@ function showResult(r) {
     lootBox.append(row);
   }
   lootBox.scrollTop = 0;
-  $('result').hidden = false;
 }
 
-function startBattle() {
-  if (RANGE_MODE) return;
-  newBattle();
-  $('start').hidden = true;
-  $('result').hidden = true;
-  $('garage').hidden = true;
+/** 戦闘シーンを始める（共通） */
+function startScene() {
+  for (const sId of SCREENS) $(sId).hidden = true;
   app.classList.remove('menu');
   $('btn-pause').hidden = false;
   $('prep-ui').hidden = true;
@@ -207,15 +230,323 @@ function startBattle() {
   scene.start();
 }
 
-$('btn-start').addEventListener('click', startBattle);
+/** ?stage=1 の固定ステージ */
+function startBattle() {
+  if (RANGE_MODE) return;
+  newBattle();
+  startScene();
+}
+
+// ---------- ラン（1回の出撃） ----------
+let sortieThreat = Math.min(save.lastThreat ?? 1, maxThreat());
+let currentNode = null;
+let retreatArmed = false;
+function maxThreat() {
+  return Math.min(MAX_THREAT, (save.stats.threatCleared ?? 0) + 1);
+}
+
+function openSortie() {
+  if (CLASSIC) return startBattle();
+  showScreen('sortie');
+  sortieThreat = Math.max(1, Math.min(sortieThreat, maxThreat()));
+  renderSortie($('sortie'), {
+    maxThreat: maxThreat(),
+    threat: sortieThreat,
+    onChange: (t) => {
+      sortieThreat = t;
+      openSortie();
+    },
+    onGo: () => beginRun(sortieThreat),
+    onBack: () => showScreen('start'),
+  });
+}
+
+function beginRun(threat) {
+  save.lastThreat = threat;
+  save.run = newRun(save, threat);
+  persist();
+  showMap();
+}
+
+function showMap() {
+  const run = save.run;
+  showScreen('map');
+  retreatArmed = false;
+  renderMap($('map'), run, {
+    credits: save.credits,
+    onPick: enterNode,
+    onRetreat: (e) => {
+      // 2回押しで撤退（確認ダイアログの代わり）
+      if (!retreatArmed) {
+        retreatArmed = true;
+        e.currentTarget.textContent = 'もう一度押すと撤退';
+        return;
+      }
+      endRun(false);
+    },
+  });
+}
+
+function completeNode(n) {
+  const run = save.run;
+  run.pos = n.id;
+  run.visited.push(n.id);
+  run.nodesCleared++;
+  persist();
+}
+
+function enterNode(n) {
+  currentNode = n;
+  if (n.kind === 'battle' || n.kind === 'elite' || n.kind === 'boss') startNodeBattle(n);
+  else if (n.kind === 'shop') showShop(n);
+  else if (n.kind === 'repair') showRepair(n);
+  else showEvent(n);
+}
+
+function runLoadout() {
+  const cb = cardBonuses(save.run.cards);
+  return computeLoadout(save.items, save.equipped, save.frame, { ...cb, respawnCut: researchBonuses(save).respawnCut });
+}
+
+function startNodeBattle(n) {
+  const run = save.run;
+  const rb = researchBonuses(save);
+  scene = new Battle(sprites, makeStage(n.kind, n.layer), onBattleEvent, runLoadout(), {
+    runMode: true,
+    threat: run.threat,
+    depth: n.layer,
+    baseHp: run.baseHp,
+    baseMaxHp: run.baseMaxHp,
+    energy: run.energy,
+    turrets: run.turrets,
+    dropMul: rb.dropMul,
+    creditMul: rb.creditMul,
+  });
+  startScene();
+}
+
+function nodeFinished(r) {
+  const run = save.run;
+  run.loot.push(...r.loot);
+  run.creditsEarned += r.credits;
+  save.credits += r.credits;
+  run.cores += r.cores;
+  run.kills += r.kills;
+  run.time += r.time;
+  if (!r.won) {
+    run.baseHp = 0;
+    endRun(false);
+    return;
+  }
+  Object.assign(run, scene.exportRun());
+  const n = currentNode;
+  completeNode(n);
+  if (n.kind === 'boss') {
+    endRun(true);
+    return;
+  }
+  if (n.kind === 'elite') {
+    // エリート戦の報酬：レア以上のパーツ1つ
+    const tm = threatMods(run.threat);
+    run.loot.push(generateItem(Math.random, { ilvl: n.layer + 2 + tm.ilvl, minRarity: 2, rarityBoost: tm.rarityBoost }));
+    toast(['エリート撃破報酬：', Object.assign(document.createElement('b'), { textContent: 'レア以上のパーツ' })], '#ff9d2e');
+  }
+  pickCards(n.kind === 'elite', showMap);
+}
+
+function pickCards(elite, then) {
+  const run = save.run;
+  showScreen('pick');
+  const choices = drawCards(Math.random, researchBonuses(save).cardChoices, { elite });
+  renderCardPick($('pick'), {
+    choices,
+    owned: run.cards,
+    title: elite ? '強化カードを選ぶ（エリート報酬）' : '強化カードを選ぶ',
+    onPick: (key) => {
+      run.cards.push(key);
+      const add = CARDS[key].run?.baseMaxHp ?? 0;
+      run.baseMaxHp += add;
+      run.baseHp += add;
+      persist();
+      then();
+    },
+    onSkip: then,
+  });
+}
+
+const CARD_PRICE = { common: 150, rare: 260, epic: 420 };
+
+function showShop(n) {
+  const run = save.run;
+  const tm = threatMods(run.threat);
+  const stock = {
+    cards: drawCards(Math.random, 2),
+    part: generateItem(Math.random, { ilvl: n.layer + 2 + tm.ilvl, rarityBoost: 1 + tm.rarityBoost }),
+    sold: new Set(),
+  };
+  const render = () => {
+    showScreen('node');
+    const options = [];
+    for (const key of stock.cards) {
+      const c = CARDS[key];
+      const price = CARD_PRICE[c.rarity];
+      options.push({
+        label: `カード「${c.name}」 ${price} クレジット`,
+        desc: c.desc,
+        disabled: stock.sold.has(key) || save.credits < price,
+        onClick: () => {
+          save.credits -= price;
+          run.cards.push(key);
+          const add = c.run?.baseMaxHp ?? 0;
+          run.baseMaxHp += add;
+          run.baseHp += add;
+          stock.sold.add(key);
+          persist();
+          render();
+        },
+      });
+    }
+    const po = partOptionLabel(stock.part);
+    options.push({
+      label: `${po.label} ${po.price} クレジット`,
+      desc: po.desc,
+      color: po.color,
+      item: true,
+      disabled: stock.sold.has('part') || save.credits < po.price,
+      onClick: () => {
+        save.credits -= po.price;
+        run.loot.push(stock.part);
+        stock.sold.add('part');
+        persist();
+        render();
+      },
+    });
+    options.push({
+      label: '拠点の応急修理 100 クレジット',
+      desc: '拠点HP +25',
+      disabled: stock.sold.has('repair') || save.credits < 100 || run.baseHp >= run.baseMaxHp,
+      onClick: () => {
+        save.credits -= 100;
+        run.baseHp = Math.min(run.baseMaxHp, run.baseHp + 25);
+        stock.sold.add('repair');
+        persist();
+        render();
+      },
+    });
+    options.push({ label: '先へ進む', desc: '闇市を出る', onClick: () => { completeNode(n); showMap(); } });
+    renderNodePanel($('node'), {
+      title: '闇市',
+      text: `手持ちのクレジット：${save.credits.toLocaleString()}　拠点HP：${Math.ceil(run.baseHp)} / ${run.baseMaxHp}`,
+      options,
+    });
+  };
+  render();
+}
+
+function showRepair(n) {
+  const run = save.run;
+  const heal = Math.round(40 * researchBonuses(save).repairMul);
+  showScreen('node');
+  renderNodePanel($('node'), {
+    title: '修理工場',
+    text: `どちらか1つを選べます。拠点HP：${Math.ceil(run.baseHp)} / ${run.baseMaxHp}`,
+    options: [
+      { label: '拠点を修理する', desc: `拠点HP +${heal}`, onClick: () => { run.baseHp = Math.min(run.baseMaxHp, run.baseHp + heal); completeNode(n); showMap(); } },
+      { label: '拠点を補強する', desc: '拠点の最大HP +15（そのぶん回復）', onClick: () => { run.baseMaxHp += 15; run.baseHp += 15; completeNode(n); showMap(); } },
+      { label: 'タレットを整備する', desc: '設置済みのタレットをすべて1段階強化', onClick: () => { upgradeAllTurrets(run); completeNode(n); showMap(); } },
+    ],
+  });
+}
+
+function upgradeAllTurrets(run) {
+  for (const t of run.turrets) {
+    if (!t || t.level >= TURRET.maxLevel) continue;
+    t.spent += Math.round(TURRET.types[t.type].cost * TURRET.upgradeCost[t.level - 1]);
+    t.level++;
+  }
+}
+
+function showEvent(n) {
+  const run = save.run;
+  const ev = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+  showScreen('node');
+  renderNodePanel($('node'), {
+    title: ev.title,
+    text: ev.text,
+    options: ev.choices.map((c) => ({
+      label: c.label,
+      desc: c.desc,
+      disabled: (c.needCredits ?? 0) > save.credits,
+      onClick: () => {
+        const ef = c.effect;
+        if (ef.energy) run.energy += ef.energy;
+        if (ef.baseHp) run.baseHp = Math.max(1, Math.min(run.baseMaxHp, run.baseHp + ef.baseHp));
+        if (ef.cores) run.cores += ef.cores;
+        if (ef.credits) save.credits = Math.max(0, save.credits + ef.credits);
+        if (ef.upgradeAll) upgradeAllTurrets(run);
+        if (ef.part) {
+          const tm = threatMods(run.threat);
+          const it = generateItem(Math.random, { ilvl: n.layer + 2 + tm.ilvl, minRarity: ef.part, rarityBoost: tm.rarityBoost });
+          run.loot.push(it);
+          const d = describeItem(it);
+          toast([Object.assign(document.createElement('b'), { textContent: `${d.rarity.name} ${d.name}` }), ' を入手'], d.rarity.color);
+        }
+        completeNode(n);
+        if (ef.card) pickCards(false, showMap);
+        else showMap();
+      },
+    })),
+  });
+}
+
+function endRun(won) {
+  const run = save.run;
+  const kept = keptItems(run.loot, won);
+  addItems(save, kept);
+  let credits;
+  if (won) {
+    const bonus = Math.round((400 + 50 * run.nodesCleared) * threatMods(run.threat).credits * researchBonuses(save).creditMul);
+    save.credits += bonus;
+    credits = run.creditsEarned + bonus;
+  } else {
+    // 負けたら、この出撃で得たクレジットは半分だけ残る
+    const lose = Math.floor(run.creditsEarned / 2);
+    save.credits = Math.max(0, save.credits - lose);
+    credits = run.creditsEarned - lose;
+  }
+  const cores = run.cores + (won ? 1 : 0);
+  save.cores += cores;
+  save.stats.runs++;
+  let unlocked = '';
+  if (won) {
+    save.stats.wins++;
+    const before = save.stats.threatCleared ?? 0;
+    save.stats.threatCleared = Math.max(before, run.threat);
+    if (save.stats.threatCleared > before && save.stats.threatCleared < MAX_THREAT) unlocked = `脅威レベル ${save.stats.threatCleared + 1}`;
+  }
+  save.stats.bestWave = Math.max(save.stats.bestWave, run.nodesCleared);
+  const r = {
+    run: true, won, threat: run.threat, nodes: run.nodesCleared, kills: run.kills, baseHp: run.baseHp,
+    cards: run.cards.length, time: run.time, credits, cores, loot: run.loot, kept, unlocked,
+  };
+  save.run = null;
+  refreshShop(save);
+  persist();
+  showResult(r);
+}
+
+function showStart() {
+  showScreen('start');
+  $('btn-continue').hidden = !save.run;
+}
+
+$('btn-start').addEventListener('click', () => (CLASSIC ? startBattle() : openSortie()));
+$('btn-continue').addEventListener('click', () => save.run && showMap());
 $('btn-garage').addEventListener('click', openGarage);
 $('btn-result-garage').addEventListener('click', openGarage);
-$('btn-garage-back').addEventListener('click', closeGarage);
-$('btn-garage-sortie').addEventListener('click', () => {
-  $('garage').hidden = true;
-  startBattle();
-});
-$('btn-retry').addEventListener('click', startBattle);
+$('btn-garage-back').addEventListener('click', showStart);
+$('btn-garage-sortie').addEventListener('click', () => (save.run ? showMap() : openSortie()));
+$('btn-retry').addEventListener('click', () => (CLASSIC ? startBattle() : openSortie()));
 $('btn-skip').addEventListener('click', () => scene.skipPrep?.());
 
 // ---------- 防衛準備：支援タレットの設置 ----------
@@ -289,7 +620,7 @@ if (RANGE_MODE) {
   $('btn-pause').hidden = false;
 } else {
   newBattle(); // 出撃画面の背景として表示しておく
-  app.classList.add('menu');
+  showStart();
 }
 
 // ---------- 一時停止 ----------
@@ -403,4 +734,8 @@ window.__game = {
   get paused() { return paused; },
   get rotated() { return rotated; },
   startBattle,
+  save,
+  beginRun,
+  enterNode,
+  get run() { return save.run; },
 };

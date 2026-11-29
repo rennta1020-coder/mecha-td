@@ -36,6 +36,30 @@ const PLAYER_BODY = [
   '....KKKKKKKKKK....',
 ];
 const PLAYER_LEGS = {
+  hover: [
+    '....KGGK..KGGK....',
+    '....KBBK..KBBK....',
+    '...KBBBBKKBBBBK...',
+    '...KLBBBKKLBBBK...',
+    '..KBBBBBKKBBBBBK..',
+    '..KDDDDDKKDDDDDK..',
+    '..KKKKKKKKKKKKKK..',
+    '...KGGGGGGGGGGK...',
+    '....KKKKKKKKKK....',
+    '..................',
+  ],
+  reverse: [
+    '....KGGK..KGGK....',
+    '....KBBK..KBBK....',
+    '.....KBBK..KBBK...',
+    '......KBBK..KBBK..',
+    '.....KLBK..KLBK...',
+    '....KBBK..KBBK....',
+    '...KDDK..KDDK.....',
+    '..KDDDDK.KDDDDK...',
+    '..KKKKKK.KKKKKK...',
+    '..................',
+  ],
   std: [
     '....KGGK..KGGK....',
     '....KGGK..KGGK....',
@@ -268,6 +292,7 @@ export function loadSprites() {
   const add = (name, rows, palette = PALETTE) => {
     s[name] = makeSprite(name, rows, palette);
     s[`${name}Flash`] = makeSilhouette(name, s[name]);
+    s[`${name}Gold`] = makeSilhouette(`${name}-gold`, s[name], '#ffd44d');
   };
   // 自機：機体の色 × 脚の形
   for (const [fk, frame] of Object.entries(FRAMES)) {

@@ -17,7 +17,10 @@ export function defaultSave() {
     frame: 'std',
     frames: ['std'], // 解放済みの機体
     shop: null,
-    stats: { runs: 0, wins: 0, bestWave: 0 },
+    research: {}, // 研究ツリーの段階
+    run: null, // 進行中のラン（マップ画面で保存される）
+    lastThreat: 1,
+    stats: { runs: 0, wins: 0, bestWave: 0, threatCleared: 0 },
   };
 }
 

@@ -27,37 +27,121 @@ export const ATTRS = {
  * scale に入っている項目だけがアイテムレベルで伸びる。
  */
 export const BASES = {
-  // ---- 主武器 ----
+  // ---- 主武器（mode: gun = 弾を撃つ / melee = 近接） ----
   mg: {
     kind: 'main', name: 'マシンガン', attr: 'kinetic', weight: 10, look: 'mg',
     stats: { damage: 10, interval: 0.18, speed: 380, range: 460, pellets: 1, spread: 0, pierce: 0 },
     scale: ['damage'], desc: '連射の速い基本の武器',
+    names: ['ヴァルキリー', 'ストームブリンガー', 'ハウリングファング'], uniqueName: 'ゲイルフォース',
   },
-  laser: {
-    kind: 'main', name: 'レーザー', attr: 'energy', weight: 12, look: 'laser',
-    stats: { damage: 6, interval: 0.09, speed: 640, range: 400, pellets: 1, spread: 0, pierce: 0 },
-    scale: ['damage'], desc: '弾が速く、ほぼ一直線に届く',
+  rifle: {
+    kind: 'main', name: 'アサルトライフル', attr: 'kinetic', weight: 12, look: 'rifle',
+    stats: { damage: 13, interval: 0.55, speed: 440, range: 470, pellets: 1, spread: 0, pierce: 0, burst: 3, burstGap: 0.07 },
+    scale: ['damage'], desc: '3発ずつ素早く撃つ',
+    names: ['レギオン', 'ブラックハウンド', 'アイアンクロス'], uniqueName: 'エクスキューショナー',
+  },
+  gatling: {
+    kind: 'main', name: 'ガトリング', attr: 'kinetic', weight: 20, look: 'gatling',
+    stats: { damage: 6, interval: 0.065, speed: 400, range: 380, pellets: 1, spread: 0.07, pierce: 0 },
+    scale: ['damage'], desc: '弾幕を張る。重く、少しばらつく',
+    names: ['ヘルストーム', 'タイフーン', 'ベルセルク'], uniqueName: 'アポカリプス',
   },
   shotgun: {
     kind: 'main', name: 'ショットガン', attr: 'kinetic', weight: 14, look: 'shotgun',
     stats: { damage: 8, interval: 0.55, speed: 340, range: 230, pellets: 5, spread: 0.26, pierce: 0 },
     scale: ['damage'], desc: '近距離で5発に散る。射程が短い',
+    names: ['ケルベロス', 'デッドリーローズ', 'ブレイクスルー'], uniqueName: 'ラストオーダー',
+  },
+  sniper: {
+    kind: 'main', name: 'スナイパーライフル', attr: 'kinetic', weight: 14, look: 'sniper',
+    stats: { damage: 75, interval: 1.3, speed: 1000, range: 520, pellets: 1, spread: 0, pierce: 1 },
+    scale: ['damage'], desc: '一撃が重い。1体貫通する',
+    names: ['ホークアイ', 'サイレントムーン', 'ロングボウ'], uniqueName: 'ウィリアム・テル',
+  },
+  laser: {
+    kind: 'main', name: 'レーザー', attr: 'energy', weight: 12, look: 'laser',
+    stats: { damage: 6, interval: 0.09, speed: 640, range: 400, pellets: 1, spread: 0, pierce: 0 },
+    scale: ['damage'], desc: '弾が速く、ほぼ一直線に届く',
+    names: ['アルテミス', 'スターライト', 'ルミナス'], uniqueName: 'ソル・インヴィクタス',
+  },
+  pulse: {
+    kind: 'main', name: 'パルスライフル', attr: 'energy', weight: 12, look: 'pulse',
+    stats: { damage: 13, interval: 0.3, speed: 520, range: 420, pellets: 2, spread: 0.05, pierce: 0 },
+    scale: ['damage'], desc: '2発並べて撃つエネルギー銃',
+    names: ['パルサー', 'オーロラ', 'ネビュラ'], uniqueName: 'スーパーノヴァ',
   },
   railgun: {
     kind: 'main', name: 'レールガン', attr: 'energy', weight: 18, look: 'railgun',
     stats: { damage: 48, interval: 0.95, speed: 900, range: 480, pellets: 1, spread: 0, pierce: 99 },
     scale: ['damage'], desc: '遅いが強力。敵を貫通する',
+    names: ['グングニル', 'ライトニングボルト', 'トールハンマー'], uniqueName: 'ブリューナク',
+  },
+  plasma: {
+    kind: 'main', name: 'プラズマキャノン', attr: 'energy', weight: 16, look: 'plasma',
+    stats: { damage: 32, interval: 0.85, speed: 260, range: 380, pellets: 1, spread: 0, pierce: 0, splash: 16 },
+    scale: ['damage'], desc: '遅い光弾が当たると爆ぜる',
+    names: ['プロミネンス', 'イフリート', 'フレア'], uniqueName: 'ヘリオス',
+  },
+  rocket: {
+    kind: 'main', name: 'ロケットランチャー', attr: 'blast', weight: 18, look: 'rocket',
+    stats: { damage: 45, interval: 1.1, speed: 230, range: 440, pellets: 1, spread: 0, pierce: 0, splash: 22 },
+    scale: ['damage'], desc: '爆発で周りの敵もまとめて倒す',
+    names: ['ハルバード', 'メテオフォール', 'ドラグーン'], uniqueName: 'カタストロフ',
+  },
+  flamer: {
+    kind: 'main', name: '火炎放射器', attr: 'blast', weight: 12, look: 'flamer',
+    stats: { damage: 4, interval: 0.05, speed: 220, range: 120, pellets: 1, spread: 0.25, pierce: 2 },
+    scale: ['damage'], desc: '射程は短いが、炎が敵を貫いて焼く',
+    names: ['サラマンダー', 'インフェルノ', 'ブレイズ'], uniqueName: 'ムスペルヘイム',
+  },
+  blade: {
+    kind: 'main', name: 'ビームブレード', attr: 'energy', weight: 6, look: 'blade', melee: true,
+    stats: { damage: 40, interval: 0.35, range: 46 },
+    scale: ['damage'], desc: '近接武器。前方の敵をまとめて斬る',
+    names: ['ムラマサ', 'クサナギ', 'アロンダイト'], uniqueName: 'エクスカリバー',
+  },
+  pile: {
+    kind: 'main', name: 'パイルバンカー', attr: 'kinetic', weight: 12, look: 'pile', melee: true,
+    stats: { damage: 150, interval: 1.0, range: 36, armorPierce: true },
+    scale: ['damage'], desc: '近接武器。装甲を無視する一撃',
+    names: ['ジャガーノート', 'タイタンフィスト', 'ガイアブレイカー'], uniqueName: 'アトラス',
   },
   // ---- 副武器（射程内に敵がいると自動で使う） ----
   missile: {
-    kind: 'sub', name: '追尾ミサイル', attr: 'blast', weight: 8, look: 'missile',
+    kind: 'sub', name: '追尾ミサイル', attr: 'blast', weight: 8, look: 'missile', mode: 'missile',
     stats: { damage: 30, cooldown: 3.0, count: 2, splash: 14 }, scale: ['damage'],
     desc: '近くの敵を追いかけて爆発する',
+    names: ['スウォーム', 'ホーネット', 'ファルコン'], uniqueName: 'ワルキューレ',
+  },
+  micro: {
+    kind: 'sub', name: 'マイクロミサイル', attr: 'blast', weight: 9, look: 'missile', mode: 'missile',
+    stats: { damage: 12, cooldown: 3.5, count: 6, splash: 8 }, scale: ['damage'],
+    desc: '小型ミサイルを6発ばらまく',
+    names: ['スターダスト', 'レインメーカー', 'ミラージュ'], uniqueName: 'ミリオンフェザー',
   },
   grenade: {
-    kind: 'sub', name: 'グレネード', attr: 'blast', weight: 7, look: 'grenade',
+    kind: 'sub', name: 'グレネード', attr: 'blast', weight: 7, look: 'grenade', mode: 'lob',
     stats: { damage: 42, cooldown: 2.4, count: 1, splash: 22 }, scale: ['damage'],
     desc: '照準の方へ放物線で投げ、範囲に爆発',
+    names: ['ペイロード', 'ボムバード', 'クラスター'], uniqueName: 'ノヴァバースト',
+  },
+  mortar: {
+    kind: 'sub', name: '迫撃砲', attr: 'blast', weight: 12, look: 'mortar', mode: 'lob',
+    stats: { damage: 85, cooldown: 4.2, count: 1, splash: 32 }, scale: ['damage'],
+    desc: '照準の位置に大きな砲弾を落とす',
+    names: ['アースクエイク', 'フォートレス', 'バスティオン'], uniqueName: 'ギガントマキア',
+  },
+  emp: {
+    kind: 'sub', name: 'EMPグレネード', attr: 'energy', weight: 6, look: 'emp', mode: 'lob',
+    stats: { damage: 15, cooldown: 6, count: 1, splash: 42, slow: 3 }, scale: ['damage', 'slow'],
+    desc: '範囲の敵の動きと攻撃を3秒間遅くする',
+    names: ['テンペスト', 'スパークル', 'ヴォルテクス'], uniqueName: 'ゼウス',
+  },
+  drone: {
+    kind: 'sub', name: '支援ドローン', attr: 'energy', weight: 8, look: 'drone', mode: 'drone',
+    stats: { damage: 8, cooldown: 0.5, count: 2 }, scale: ['damage'],
+    desc: '2機のドローンが自機の周りで自動射撃',
+    names: ['ファミリア', 'ガーディアン', 'ツインバード'], uniqueName: 'セラフィム',
   },
   // ---- 脚部 ----
   legsStd: {
@@ -72,6 +156,14 @@ export const BASES = {
     kind: 'legs', name: '重量脚', weight: 0, look: 'heavy',
     stats: { speed: 74, jump: 215, capacity: 88, hp: 25 }, scale: ['capacity', 'hp'], desc: '遅いが頑丈で、重い武器も積める',
   },
+  legsHover: {
+    kind: 'legs', name: 'ホバー脚', weight: 0, look: 'hover',
+    stats: { speed: 108, jump: 210, capacity: 56, hp: 0, hover: 1 }, scale: ['capacity'], desc: '滑るように動き、落ちるのがゆっくり',
+  },
+  legsReverse: {
+    kind: 'legs', name: '逆関節脚', weight: 0, look: 'reverse',
+    stats: { speed: 96, jump: 330, capacity: 52, hp: 0 }, scale: ['capacity'], desc: 'とても高く跳べる',
+  },
   // ---- ジェネレーター ----
   genStd: {
     kind: 'gen', name: '標準ジェネレーター', weight: 8, look: 'std',
@@ -85,18 +177,43 @@ export const BASES = {
     kind: 'gen', name: 'シールド型ジェネレーター', weight: 12, look: 'shield',
     stats: { boostMax: 80, boostRegen: 28, shield: 75 }, scale: ['shield'], desc: 'シールドが厚い',
   },
+  genPower: {
+    kind: 'gen', name: '高出力ジェネレーター', weight: 14, look: 'power',
+    stats: { boostMax: 90, boostRegen: 30, shield: 35, skillCd: 0.2 }, scale: ['shield'], desc: 'スキルの再使用が20%早い',
+  },
+  genCool: {
+    kind: 'gen', name: '冷却ジェネレーター', weight: 9, look: 'cool',
+    stats: { boostMax: 110, boostRegen: 58, shield: 30 }, scale: ['boostRegen'], desc: 'ブーストの回復がとても速い',
+  },
   // ---- モジュール（ランダム効果だけを持つ） ----
   module: { kind: 'module', name: '拡張モジュール', weight: 3, look: 'module', stats: {}, scale: [], desc: '効果はモジュールごとに違う' },
 };
 
-// レアリティ（6段階）。effects は特殊効果の数、named はユニーク専用の名前が付く
+// 武器以外のレジェンダリー・ユニークの名前（種類ごと）
+const KIND_NAMES = {
+  legs: { names: ['ヘルメス', 'スレイプニル', 'ペガサス', 'グリフォン', '金剛'], uniqueName: 'オリンポス' },
+  gen: { names: ['リアクター・ゼロ', 'ブレイブハート', 'アトム', 'ヘリオス・コア'], uniqueName: 'エターナル・エンジン' },
+  module: { names: ['オラクル', 'アカシック', 'ミネルヴァ'], uniqueName: 'パンドラ' },
+};
+
+/** レジェンダリー以上に付けるコードネーム */
+export function codenameFor(baseKey, rarityKey, rng = Math.random) {
+  const base = BASES[baseKey];
+  const src = base.names ? base : KIND_NAMES[base.kind];
+  if (!src) return null;
+  if (rarityKey === 'unique') return src.uniqueName;
+  if (rarityKey === 'legendary') return src.names[Math.floor(rng() * src.names.length)];
+  return null;
+}
+
+// レアリティ（6段階）。effects は特殊効果の数。レジェンダリー以上はコードネーム付き
 export const RARITIES = [
   { key: 'common', name: 'コモン', color: '#e8ecf5', affixes: 0, effects: 0, weight: 55 },
   { key: 'uncommon', name: 'アンコモン', color: '#5ee08a', affixes: 1, effects: 0, weight: 28 },
   { key: 'rare', name: 'レア', color: '#5aa8ff', affixes: 2, effects: 0, weight: 12 },
   { key: 'epic', name: 'エピック', color: '#c27bff', affixes: 3, effects: 0, weight: 4 },
   { key: 'legendary', name: 'レジェンダリー', color: '#ff9d2e', affixes: 3, effects: 1, weight: 0.8 },
-  { key: 'unique', name: 'ユニーク', color: '#ffe14d', affixes: 4, effects: 2, weight: 0.2, named: true },
+  { key: 'unique', name: 'ユニーク', color: '#ffe14d', affixes: 4, effects: 2, weight: 0.2 },
 ];
 export const rarityOf = (key) => RARITIES.find((r) => r.key === key) ?? RARITIES[0];
 export const rarityIndex = (key) => Math.max(0, RARITIES.findIndex((r) => r.key === key));
@@ -136,9 +253,6 @@ export const SPECIALS = {
   quickSkill: { label: 'スキルの再使用 -30%', kinds: ['gen', 'module', 'legs'] },
 };
 
-// ユニークに付く名前（頭に付ける）
-const EPITHETS = ['轟雷の', '不屈の', '紅蓮の', '蒼穹の', '鋼鉄の', '疾風の', '星砕きの', '夜明けの'];
-
 /** 強化（+1〜+10）。1段ごとに基本性能 +5%、ランダム効果 +3% */
 export const UPGRADE = { max: 10, statPer: 0.05, affixPer: 0.03 };
 
@@ -172,7 +286,8 @@ export function generateItem(rng, { ilvl = 1, baseKey, kind, minRarity = 0, rari
   const sp = Object.keys(SPECIALS).filter((k) => SPECIALS[k].kinds.includes(base.kind));
   for (let i = 0; i < r.effects && sp.length; i++) effects.push(sp.splice(Math.floor(rng() * sp.length), 1)[0]);
   const item = { id: `p${nextId++}`, base: key, rarity: r.key, ilvl, affixes, effects, up: 0 };
-  if (r.named) item.epithet = EPITHETS[Math.floor(rng() * EPITHETS.length)];
+  const code = codenameFor(key, r.key, rng);
+  if (code) item.codename = code;
   return item;
 }
 
@@ -198,11 +313,18 @@ export function itemStats(item) {
   return out;
 }
 
+/** 主武器の1秒あたりのダメージの目安 */
+export function weaponDps(st) {
+  return (st.damage * (st.pellets ?? 1) * (st.burst ?? 1)) / st.interval;
+}
+
 /** 古いセーブのパーツを今の形にそろえる */
 export function normalizeItem(it) {
   if (!it.effects) it.effects = it.unique ? [it.unique] : [];
   delete it.unique;
+  delete it.epithet;
   it.up ??= 0;
+  if (!it.codename && rarityIndex(it.rarity) >= 4) it.codename = codenameFor(it.base, it.rarity);
   return it;
 }
 
@@ -212,10 +334,10 @@ export function describeItem(item) {
   const st = itemStats(item);
   const lines = [];
   if (base.kind === 'main') {
-    const dps = (st.damage * st.pellets) / st.interval;
-    lines.push(`${ATTRS[base.attr].name}・威力 ${Math.round(st.damage)}${st.pellets > 1 ? `×${st.pellets}` : ''}・毎秒 ${Math.round(dps)}`);
+    lines.push(`${ATTRS[base.attr].name}${base.melee ? '・近接' : ''}・威力 ${Math.round(st.damage)}${(st.pellets ?? 1) > 1 ? `×${st.pellets}` : ''}${st.burst ? `×${st.burst}連射` : ''}・毎秒 ${Math.round(weaponDps(st))}`);
   } else if (base.kind === 'sub') {
-    lines.push(`${ATTRS[base.attr].name}・威力 ${Math.round(st.damage)}${st.count > 1 ? `×${st.count}` : ''}・${st.cooldown}秒ごと`);
+    const every = base.mode === 'drone' ? `${st.count}機・${st.cooldown}秒ごとに射撃` : `${st.cooldown}秒ごと`;
+    lines.push(`${ATTRS[base.attr].name}・威力 ${Math.round(st.damage)}${st.count > 1 && base.mode !== 'drone' ? `×${st.count}` : ''}・${every}`);
   } else if (base.kind === 'legs') {
     lines.push(`速さ ${st.speed}・ジャンプ ${st.jump}・積載 ${Math.round(st.capacity)}${st.hp ? `・HP ${st.hp > 0 ? '+' : ''}${Math.round(st.hp)}` : ''}`);
   } else if (base.kind === 'gen') {
@@ -223,8 +345,8 @@ export function describeItem(item) {
   }
   for (const a of Object.keys(item.affixes)) lines.push(AFFIXES[a].label(affixValue(item, a)));
   for (const e of item.effects ?? []) lines.push(`★ ${SPECIALS[e].label}`);
-  const name = `${item.epithet ?? ''}${base.name}${item.up ? ` +${item.up}` : ''}`;
-  return { name, kind: base.kind, weight: base.weight, desc: base.desc, lines, rarity: rarityOf(item.rarity) };
+  const name = `${item.codename ? `《${item.codename}》` : base.name}${item.up ? ` +${item.up}` : ''}`;
+  return { name, typeName: base.name, coded: !!item.codename, kind: base.kind, weight: base.weight, desc: base.desc, lines, rarity: rarityOf(item.rarity) };
 }
 
 /** 強化値を反映したランダム効果の値 */
