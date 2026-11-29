@@ -1,28 +1,34 @@
-// 自機：横移動・ジャンプ・ブースト・照準・自動射撃
-import { GROUND_Y, PLAYER, AIM, WEAPON } from '../config.js';
+// 自機：横移動・ジャンプ・ブースト・照準・自動射撃。性能は装備（loadout）で決まる
+import { GROUND_Y, PLAYER, AIM } from '../config.js';
+import { ATTRS } from '../data/parts.js';
 
 const DEG = Math.PI / 180;
 
 export class Player {
-  constructor() {
+  /** @param lo computeLoadout() の結果。省略時は初期装備相当 */
+  constructor(lo) {
+    this.lo = lo;
     this.x = 80; // 足元の中心
     this.y = GROUND_Y; // 足元
     this.vx = 0;
     this.vy = 0;
     this.onGround = true;
-    this.boostEnergy = PLAYER.boost.max;
+    this.boostEnergy = lo.boostMax;
     this.boosting = false;
-    this.boostCooldown = 0; // 回復が始まるまでの残り
+    this.boostCooldown = 0;
     this.fireTimer = 0;
+    this.shotCount = 0;
+    this.subTimer = 1.5; // 副武器（battle 側が使う）
     this.aimDeg = 20; // 砲口の角度（向いている側を基準に、上が正）
     this.facing = 1; // 1 = 右向き、-1 = 左向き
-    this.hp = PLAYER.maxHp;
-    this.shield = PLAYER.maxShield;
+    this.hp = lo.maxHp;
+    this.shield = lo.maxShield;
     this.shieldDelay = 0;
     this.dead = false;
     this.respawnTimer = 0;
     this.invuln = 0;
     this.hurtFlash = 0;
+    this.recoil = 0;
   }
 
   get alive() {
@@ -36,6 +42,7 @@ export class Player {
   /** @returns true なら今の攻撃で撃破された */
   takeDamage(dmg) {
     if (this.dead || this.invuln > 0) return false;
+    if (this.boosting && this.lo.uniques.has('boostShield')) dmg *= 0.5;
     const absorbed = Math.min(this.shield, dmg);
     this.shield -= absorbed;
     this.hp -= dmg - absorbed;
@@ -51,10 +58,14 @@ export class Player {
     return false;
   }
 
+  addShield(v) {
+    this.shield = Math.min(this.lo.maxShield, this.shield + v);
+  }
+
   respawn() {
     this.dead = false;
-    this.hp = PLAYER.maxHp;
-    this.shield = PLAYER.maxShield;
+    this.hp = this.lo.maxHp;
+    this.shield = this.lo.maxShield;
     this.x = PLAYER.minX + 40;
     this.y = 120;
     this.vx = 0;
@@ -64,8 +75,7 @@ export class Player {
   }
 
   get muzzleOrigin() {
-    // 肩の位置
-    return { x: this.x + 2 * this.facing, y: this.y - 14 };
+    return { x: this.x + 2 * this.facing, y: this.y - 14 }; // 肩の位置
   }
 
   /** 弾の飛ぶ向き（単位ベクトル） */
@@ -80,9 +90,17 @@ export class Player {
     return { x: o.x + d.x * 12, y: o.y + d.y * 12 };
   }
 
-  /** @param canFire 射程内に敵がいるとき true（いなければ撃たない） */
-  update(dt, input, spawnBullet, canFire = true) {
+  get range() {
+    return this.lo.main.range;
+  }
+
+  /**
+   * @param fire (bullet) => void  弾を1発出す
+   * @param canFire 射程内に敵がいるとき true（いなければ撃たない）
+   */
+  update(dt, input, fire, canFire = true) {
     const b = PLAYER.boost;
+    const lo = this.lo;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     if (this.dead) {
       input.consumeJump();
@@ -92,28 +110,22 @@ export class Player {
     }
     this.invuln = Math.max(0, this.invuln - dt);
     if (this.shieldDelay > 0) this.shieldDelay -= dt;
-    else this.shield = Math.min(PLAYER.maxShield, this.shield + PLAYER.shieldRegen * dt);
+    else this.shield = Math.min(lo.maxShield, this.shield + PLAYER.shieldRegen * lo.shieldRegenMul * dt);
     const move = input.moveX;
 
     // ジャンプ（地上でのみ）
     if (input.consumeJump() && this.onGround) {
-      this.vy = PLAYER.jumpVelocity;
+      this.vy = -lo.jump;
       this.onGround = false;
     }
     // 上昇中にジャンプを離すと、その時点で上昇を弱める（短押しで低いジャンプ）
     const held = input.jumpHeld;
-    if (this.wasJumpHeld && !held && this.vy < 0 && !this.boosting) {
-      this.vy *= PLAYER.jumpCut;
-    }
+    if (this.wasJumpHeld && !held && this.vy < 0 && !this.boosting) this.vy *= PLAYER.jumpCut;
     this.wasJumpHeld = held;
 
     // ブースト
     const wantBoost = input.boostHeld;
-    if (wantBoost && (this.boosting ? this.boostEnergy > 0 : this.boostEnergy >= b.minToStart)) {
-      this.boosting = true;
-    } else {
-      this.boosting = false;
-    }
+    this.boosting = wantBoost && (this.boosting ? this.boostEnergy > 0 : this.boostEnergy >= b.minToStart);
     if (this.boosting) {
       this.boostEnergy = Math.max(0, this.boostEnergy - b.drain * dt);
       this.boostCooldown = b.regenDelay;
@@ -121,31 +133,23 @@ export class Player {
     } else if (this.boostCooldown > 0) {
       this.boostCooldown -= dt;
     } else {
-      this.boostEnergy = Math.min(b.max, this.boostEnergy + b.regen * dt);
+      this.boostEnergy = Math.min(lo.boostMax, this.boostEnergy + lo.boostRegen * dt);
     }
 
-    // 横移動
-    if (this.boosting && !this.onGround) {
-      this.vx = move * b.airSpeed;
-    } else if (this.boosting) {
-      this.vx = move * PLAYER.speed * b.groundSpeedMul;
-    } else {
-      this.vx = move * PLAYER.speed;
-    }
+    // 横移動（ブーストの速さも脚の速さに比例）
+    const speedRatio = lo.speed / PLAYER.speed;
+    if (this.boosting && !this.onGround) this.vx = move * b.airSpeed * speedRatio;
+    else if (this.boosting) this.vx = move * lo.speed * b.groundSpeedMul;
+    else this.vx = move * lo.speed;
 
     // 縦移動
-    if (this.boosting && !this.onGround) {
-      // 空中：ゆっくり上昇しながら滞空
-      this.vy += (b.airLift - this.vy) * Math.min(1, dt * 8);
-    } else {
-      this.vy = Math.min(PLAYER.maxFall, this.vy + PLAYER.gravity * dt);
-    }
+    if (this.boosting && !this.onGround) this.vy += (b.airLift - this.vy) * Math.min(1, dt * 8);
+    else this.vy = Math.min(PLAYER.maxFall, this.vy + PLAYER.gravity * dt);
 
     this.x = Math.max(PLAYER.minX, Math.min(PLAYER.maxX, this.x + this.vx * dt));
     this.y += this.vy * dt;
-    const ceiling = 40;
-    if (this.y < ceiling) {
-      this.y = ceiling;
+    if (this.y < 40) {
+      this.y = 40;
       this.vy = Math.max(0, this.vy);
     }
     if (this.y >= GROUND_Y) {
@@ -160,26 +164,38 @@ export class Player {
     if (input.aim.x < this.x - AIM.turnMargin) this.facing = -1;
     else if (input.aim.x > this.x + AIM.turnMargin) this.facing = 1;
     const o = this.muzzleOrigin;
-    let deg = Math.atan2(-(input.aim.y - o.y), (input.aim.x - o.x) * this.facing) / DEG;
-    deg = Math.max(AIM.minDeg, Math.min(AIM.maxDeg, deg));
-    this.aimDeg = deg;
+    const deg = Math.atan2(-(input.aim.y - o.y), (input.aim.x - o.x) * this.facing) / DEG;
+    this.aimDeg = Math.max(AIM.minDeg, Math.min(AIM.maxDeg, deg));
 
-    // 自動射撃
+    // 自動射撃（主武器）
+    const w = lo.main;
     this.fireTimer = Math.max(canFire ? -1 : 0, this.fireTimer - dt);
     if (canFire && this.fireTimer <= 0) {
-      this.fireTimer += WEAPON.interval;
+      this.fireTimer += w.interval;
+      this.shotCount++;
       const m = this.muzzle;
-      const d = this.aimDir;
-      spawnBullet(m.x, m.y, d.x * WEAPON.bulletSpeed, d.y * WEAPON.bulletSpeed);
+      const base = Math.atan2(this.aimDir.y, this.aimDir.x);
+      const pierce = lo.uniques.has('pierce3') && this.shotCount % 3 === 0 ? 99 : w.pierce;
+      for (let i = 0; i < w.pellets; i++) {
+        const spread = w.pellets > 1 ? (i / (w.pellets - 1) - 0.5) * w.spread * 2 + (Math.random() - 0.5) * 0.05 : 0;
+        const a = base + spread;
+        fire({
+          x: m.x, y: m.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed,
+          damage: w.damage, attr: w.attr, life: w.range / w.speed, pierce, look: w.look,
+          fromPlayer: true, color: ATTRS[w.attr].color,
+        });
+      }
       this.recoil = 1;
     }
-    this.recoil = Math.max(0, (this.recoil ?? 0) - dt * 12);
+    this.recoil = Math.max(0, this.recoil - dt * 12);
   }
 
   draw(ctx, sprites, t) {
     if (this.dead) return;
     if (this.invuln > 0 && Math.floor(t * 20) % 2 === 0) return; // 無敵中は点滅
-    const s = this.hurtFlash > 0 ? sprites.playerFlash : sprites.player;
+    const look = this.lo.look;
+    const key = `player_${look.legs}`;
+    const s = this.hurtFlash > 0 ? sprites[`${key}Flash`] : sprites[key];
     const bob = this.onGround && this.vx !== 0 ? Math.round(Math.sin(t * 18)) : 0;
     const top = Math.round(this.y - s.height) + bob;
 
@@ -189,13 +205,20 @@ export class Player {
     ctx.scale(this.facing, 1);
     const left = -Math.round(s.width / 2);
 
+    // 背中のジェネレーター
+    const genColor = { std: '#6b7487', cap: '#ffd44d', shield: '#7fe8ff' }[look.gen] ?? '#6b7487';
+    ctx.fillStyle = '#151a26';
+    ctx.fillRect(left + 1, top + 6, 4, 7);
+    ctx.fillStyle = genColor;
+    ctx.fillRect(left + 2, top + 7, 2, 5);
+
     // ブースト噴射
     if (this.boosting) {
       const flick = (Math.floor(t * 30) % 2) * 2;
       ctx.fillStyle = '#ffd44d';
-      ctx.fillRect(left + 3, top + 12, 3, 5 + flick);
+      ctx.fillRect(left + 2, top + 12, 3, 5 + flick);
       ctx.fillStyle = '#ff8a3d';
-      ctx.fillRect(left + 3, top + 17 + flick, 3, 2);
+      ctx.fillRect(left + 2, top + 17 + flick, 3, 2);
       if (!this.onGround) {
         ctx.fillStyle = '#ffd44d';
         ctx.fillRect(left + 5, top + s.height, 3, 3 + flick);
@@ -205,19 +228,56 @@ export class Player {
 
     ctx.drawImage(s, left, top);
 
-    // 腕（砲身）：角度に合わせて回す
+    // 肩の副武器
+    if (look.sub === 'missile') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 4, top + 1, 8, 5);
+      ctx.fillStyle = '#d9443a';
+      ctx.fillRect(left + 5, top + 2, 6, 3);
+      ctx.fillStyle = '#fff4d6';
+      ctx.fillRect(left + 10, top + 2, 1, 1);
+      ctx.fillRect(left + 10, top + 4, 1, 1);
+    } else if (look.sub === 'grenade') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 4, top + 2, 7, 4);
+      ctx.fillStyle = '#3ddc84';
+      ctx.fillRect(left + 5, top + 3, 5, 2);
+    }
+
+    // 腕（主武器）：角度に合わせて回す。武器ごとに形が違う
     const a = this.aimDeg * DEG;
     const back = this.recoil * 2;
     ctx.save();
     ctx.translate(2, Math.round(this.y - 14) + bob);
     ctx.rotate(-a);
-    ctx.fillStyle = '#151a26';
-    ctx.fillRect(-3 - back, -3, 17, 6);
-    ctx.fillStyle = '#6b7487';
-    ctx.fillRect(-2 - back, -2, 15, 4);
-    ctx.fillStyle = '#a5adbd';
-    ctx.fillRect(-2 - back, -2, 15, 1);
+    drawWeapon(ctx, look.main, back);
     ctx.restore();
     ctx.restore();
+  }
+}
+
+function drawWeapon(ctx, look, back) {
+  const r = (c, x, y, w, h) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x - back, y, w, h);
+  };
+  if (look === 'laser') {
+    r('#151a26', -3, -3, 18, 6);
+    r('#3f7fe0', -2, -2, 14, 4);
+    r('#7fe8ff', 12, -1, 3, 2);
+  } else if (look === 'shotgun') {
+    r('#151a26', -3, -4, 14, 8);
+    r('#6b7487', -2, -3, 12, 6);
+    r('#a5adbd', -2, -3, 12, 1);
+    r('#151a26', 9, -3, 2, 6);
+  } else if (look === 'railgun') {
+    r('#151a26', -4, -3, 24, 6);
+    r('#24467f', -3, -2, 22, 4);
+    r('#7fe8ff', -3, -1, 22, 1);
+    r('#9cc8ff', 16, -2, 3, 4);
+  } else {
+    r('#151a26', -3, -3, 17, 6);
+    r('#6b7487', -2, -2, 15, 4);
+    r('#a5adbd', -2, -2, 15, 1);
   }
 }

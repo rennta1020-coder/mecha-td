@@ -7,6 +7,10 @@ import { Battle } from './game/battle.js';
 import { STAGE1 } from './data/stage1.js';
 import { ENEMY_NAMES } from './game/enemies.js';
 import { TURRET } from './config.js';
+import { loadSave, writeSave, addItems } from './save.js';
+import { computeLoadout } from './game/loadout.js';
+import { createGarage } from './ui/garage.js';
+import { describeItem, RARITIES } from './data/parts.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -70,11 +74,45 @@ const RANGE_MODE = params.get('range') === '1'; // ?range=1 で M0 の試射場
 let scene;
 const inBattle = () => !RANGE_MODE && (scene.state === 'prep' || scene.state === 'wave');
 
+// ---------- セーブとガレージ ----------
+const save = loadSave();
+const persist = () => writeSave(save);
+const garage = createGarage($('garage'), save, persist);
+
+function openGarage() {
+  $('start').hidden = true;
+  $('result').hidden = true;
+  $('garage').hidden = false;
+  garage.render();
+}
+function closeGarage() {
+  $('garage').hidden = true;
+  $('start').hidden = false;
+}
+
 function newBattle() {
-  scene = new Battle(sprites, STAGE1, onBattleEvent);
+  scene = new Battle(sprites, STAGE1, onBattleEvent, computeLoadout(save.items, save.equipped));
+}
+
+/** 画面上部に短い通知を出す */
+function toast(html, color) {
+  const t = document.createElement('div');
+  t.className = 't';
+  t.style.setProperty('--rarity', color);
+  t.append(...html);
+  $('toast').append(t);
+  setTimeout(() => t.remove(), 2500);
 }
 
 function onBattleEvent(type, info) {
+  if (type === 'loot') {
+    const d = describeItem(info.item);
+    const b = document.createElement('b');
+    b.textContent = `${d.rarity.name} ${d.name}`;
+    toast([b, ' を回収'], d.rarity.color);
+    return;
+  }
+  if (type === 'boss') return;
   $('prep-ui').hidden = type !== 'prep';
   if (type === 'prep') {
     selectedSlot = null;
@@ -84,9 +122,21 @@ function onBattleEvent(type, info) {
   }
   if (type === 'won' || type === 'lost') {
     $('btn-pause').hidden = true;
+    keepLoot(info);
     // 爆発を少し見せてから結果を出す
     setTimeout(() => showResult(info), type === 'lost' ? 1400 : 900);
   }
+}
+
+// 勝てば回収したパーツをすべて、負けたらレア度の高い順に2個だけ持ち帰る
+function keepLoot(r) {
+  const order = (it) => RARITIES.findIndex((x) => x.key === it.rarity);
+  const kept = r.won ? r.loot : [...r.loot].sort((a, b) => order(b) - order(a) || b.ilvl - a.ilvl).slice(0, 2);
+  r.kept = kept;
+  addItems(save, kept);
+  save.stats.runs++;
+  if (r.won) save.stats.wins++;
+  persist();
 }
 
 function showResult(r) {
@@ -115,6 +165,24 @@ function showResult(r) {
       return tr;
     }),
   );
+  const lootBox = $('result-loot');
+  lootBox.replaceChildren();
+  if (r.loot.length) {
+    const note = document.createElement('p');
+    note.className = 'note';
+    note.textContent = r.won ? `回収したパーツ（${r.kept.length}個）` : `回収した ${r.loot.length} 個のうち、持ち帰れたのは ${r.kept.length} 個`;
+    lootBox.append(note);
+    for (const it of r.kept) {
+      const d = describeItem(it);
+      const span = document.createElement('span');
+      span.className = 'loot';
+      span.style.setProperty('--rarity', d.rarity.color);
+      const b = document.createElement('b');
+      b.textContent = d.name;
+      span.append(b, ` ${d.rarity.name} Lv${it.ilvl}`);
+      lootBox.append(span);
+    }
+  }
   $('result').hidden = false;
 }
 
@@ -123,6 +191,7 @@ function startBattle() {
   newBattle();
   $('start').hidden = true;
   $('result').hidden = true;
+  $('garage').hidden = true;
   $('btn-pause').hidden = false;
   $('prep-ui').hidden = true;
   input.reset();
@@ -130,6 +199,13 @@ function startBattle() {
 }
 
 $('btn-start').addEventListener('click', startBattle);
+$('btn-garage').addEventListener('click', openGarage);
+$('btn-result-garage').addEventListener('click', openGarage);
+$('btn-garage-back').addEventListener('click', closeGarage);
+$('btn-garage-sortie').addEventListener('click', () => {
+  $('garage').hidden = true;
+  startBattle();
+});
 $('btn-retry').addEventListener('click', startBattle);
 $('btn-skip').addEventListener('click', () => scene.skipPrep?.());
 
@@ -157,7 +233,7 @@ function renderPrep() {
   $('slots').replaceChildren(
     ...TURRET.slots.map((_, i) => {
       const t = scene.turrets[i];
-      return button(`スロット${i + 1}`, t ? t.def.name : '空き', () => {
+      return button(`スロット${i + 1}`, t ? `${t.def.name} Lv${t.level}` : '空き', () => {
         selectedSlot = selectedSlot === i ? null : i;
         renderPrep();
       }, { selected: selectedSlot === i });
@@ -174,10 +250,17 @@ function renderPrep() {
   const t = scene.turrets[slot];
   const items = [];
   if (t) {
-    const refund = Math.floor(t.def.cost * TURRET.refundRate);
+    const cost = t.upgradeCost;
+    if (cost !== null) {
+      items.push(button(`強化 Lv${t.level + 1}`, `EN ${cost}`, () => { scene.upgradeTurret(slot); renderPrep(); }, { disabled: !scene.canUpgrade(slot) }));
+    } else {
+      items.push(button('強化', '最大レベル', () => {}, { disabled: true }));
+    }
+    const refund = Math.floor(t.spent * TURRET.refundRate);
     items.push(button(`撤去`, `EN +${refund}`, () => { scene.removeTurret(slot); renderPrep(); }));
   } else {
     for (const [type, def] of Object.entries(TURRET.types)) {
+      if (type === 'barrier' && scene.turrets.some((x) => x?.type === 'barrier')) continue; // バリアは1基まで
       items.push(button(def.name, `EN ${def.cost}`, () => {
         if (scene.build(slot, type)) selectedSlot = null;
         renderPrep();
@@ -192,7 +275,7 @@ $('start-hint').textContent = input.touchMode
   : 'A / D で移動、マウスで照準、Space でジャンプ、Shift でブースト。射撃は自動です。';
 
 if (RANGE_MODE) {
-  scene = new TestRange(sprites);
+  scene = new TestRange(sprites, computeLoadout(save.items, save.equipped));
   $('start').hidden = true;
   $('btn-pause').hidden = false;
 } else {

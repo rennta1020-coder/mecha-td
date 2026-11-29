@@ -48,7 +48,10 @@
       <div class="panel">
         <p class="title">MECHA TD</p>
         <p>右から来る敵ロボットを倒して、左の拠点を守り抜け。</p>
-        <button id="btn-start" class="primary" type="button">出撃</button>
+        <div class="btn-row">
+          <button id="btn-start" class="primary" type="button">出撃</button>
+          <button id="btn-garage" class="secondary" type="button">ガレージ</button>
+        </div>
         <p class="hint" id="start-hint"></p>
       </div>
     </div>
@@ -58,7 +61,11 @@
       <div class="panel">
         <p id="result-title" class="title"></p>
         <table id="result-stats"></table>
-        <button id="btn-retry" class="primary" type="button">もう一度出撃</button>
+        <div id="result-loot"></div>
+        <div class="btn-row">
+          <button id="btn-retry" class="primary" type="button">もう一度出撃</button>
+          <button id="btn-result-garage" class="secondary" type="button">ガレージへ</button>
+        </div>
       </div>
     </div>
 
@@ -69,6 +76,30 @@
         <button id="btn-resume" class="primary" type="button">再開</button>
       </div>
     </div>
+
+    <!-- ガレージ：装備の付け替え -->
+    <div id="garage" class="screen" hidden>
+      <div class="garage">
+        <div class="garage-top">
+          <p class="garage-title">ガレージ</p>
+          <div id="garage-summary"></div>
+          <div class="btn-row">
+            <button id="btn-garage-back" class="secondary" type="button">戻る</button>
+            <button id="btn-garage-sortie" class="primary" type="button">出撃</button>
+          </div>
+        </div>
+        <p id="garage-warn"></p>
+        <div class="garage-body">
+          <div id="equip-list"></div>
+          <div class="inv">
+            <p id="inv-title"></p>
+            <div id="inv-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" aria-live="polite"></div>
 
     <pre id="debug" hidden></pre>
   </div>
