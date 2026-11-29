@@ -31,6 +31,17 @@ export function makeSprite(name, rows, palette) {
   return c;
 }
 
+/** 大きな絵（ボスなど）を、整数座標の四角形を組み合わせて描く */
+export function makeCanvasSprite(name, w, h, draw) {
+  if (cache.has(name)) return cache.get(name);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'));
+  cache.set(name, c);
+  return c;
+}
+
 /** 被弾時の白フラッシュ用に、同じ形を単色で塗った画像を作る */
 export function makeSilhouette(name, sprite, color = '#ffffff') {
   const key = `${name}#silhouette`;

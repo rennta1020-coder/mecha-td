@@ -16,6 +16,51 @@ export class Player {
     this.fireTimer = 0;
     this.aimDeg = 20; // 砲口の角度（向いている側を基準に、上が正）
     this.facing = 1; // 1 = 右向き、-1 = 左向き
+    this.hp = PLAYER.maxHp;
+    this.shield = PLAYER.maxShield;
+    this.shieldDelay = 0;
+    this.dead = false;
+    this.respawnTimer = 0;
+    this.invuln = 0;
+    this.hurtFlash = 0;
+  }
+
+  get alive() {
+    return !this.dead;
+  }
+
+  get box() {
+    return { x: this.x - PLAYER.width / 2 + 2, y: this.y - PLAYER.height, w: PLAYER.width - 4, h: PLAYER.height };
+  }
+
+  /** @returns true なら今の攻撃で撃破された */
+  takeDamage(dmg) {
+    if (this.dead || this.invuln > 0) return false;
+    const absorbed = Math.min(this.shield, dmg);
+    this.shield -= absorbed;
+    this.hp -= dmg - absorbed;
+    this.shieldDelay = PLAYER.shieldRegenDelay;
+    this.hurtFlash = 0.1;
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.dead = true;
+      this.respawnTimer = PLAYER.respawnTime;
+      this.boosting = false;
+      return true;
+    }
+    return false;
+  }
+
+  respawn() {
+    this.dead = false;
+    this.hp = PLAYER.maxHp;
+    this.shield = PLAYER.maxShield;
+    this.x = PLAYER.minX + 40;
+    this.y = 120;
+    this.vx = 0;
+    this.vy = 0;
+    this.onGround = false;
+    this.invuln = PLAYER.invulnTime;
   }
 
   get muzzleOrigin() {
@@ -38,6 +83,16 @@ export class Player {
   /** @param canFire 射程内に敵がいるとき true（いなければ撃たない） */
   update(dt, input, spawnBullet, canFire = true) {
     const b = PLAYER.boost;
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+    if (this.dead) {
+      input.consumeJump();
+      this.respawnTimer -= dt;
+      if (this.respawnTimer <= 0) this.respawn();
+      return;
+    }
+    this.invuln = Math.max(0, this.invuln - dt);
+    if (this.shieldDelay > 0) this.shieldDelay -= dt;
+    else this.shield = Math.min(PLAYER.maxShield, this.shield + PLAYER.shieldRegen * dt);
     const move = input.moveX;
 
     // ジャンプ（地上でのみ）
@@ -122,7 +177,9 @@ export class Player {
   }
 
   draw(ctx, sprites, t) {
-    const s = sprites.player;
+    if (this.dead) return;
+    if (this.invuln > 0 && Math.floor(t * 20) % 2 === 0) return; // 無敵中は点滅
+    const s = this.hurtFlash > 0 ? sprites.playerFlash : sprites.player;
     const bob = this.onGround && this.vx !== 0 ? Math.round(Math.sin(t * 18)) : 0;
     const top = Math.round(this.y - s.height) + bob;
 
