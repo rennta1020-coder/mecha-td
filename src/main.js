@@ -3,6 +3,8 @@ import { VIEW_W, VIEW_H, STEP } from './config.js';
 import { Input } from './input/input.js';
 import { loadSprites } from './gfx/sprites.js';
 import { TestRange } from './game/testRange.js';
+import { Battle } from './game/battle.js';
+import { STAGE1 } from './data/stage1.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -60,13 +62,83 @@ const input = new Input({
 input.onTouchModeChange = resize;
 
 const sprites = loadSprites();
-const scene = new TestRange(sprites);
+const RANGE_MODE = params.get('range') === '1'; // ?range=1 で M0 の試射場
 
-// ---------- 一時停止・横向き案内 ----------
+// ---------- シーン ----------
+let scene;
+const inBattle = () => !RANGE_MODE && (scene.state === 'prep' || scene.state === 'wave');
+
+function newBattle() {
+  scene = new Battle(sprites, STAGE1, onBattleEvent);
+}
+
+function onBattleEvent(type, info) {
+  $('btn-skip').hidden = type !== 'prep';
+  if (type === 'won' || type === 'lost') {
+    $('btn-pause').hidden = true;
+    // 爆発を少し見せてから結果を出す
+    setTimeout(() => showResult(info), type === 'lost' ? 1400 : 900);
+  }
+}
+
+function showResult(r) {
+  const title = $('result-title');
+  title.textContent = r.won ? '防衛成功' : '拠点陥落';
+  title.className = `title ${r.won ? 'win' : 'lose'}`;
+  const min = Math.floor(r.time / 60);
+  const sec = String(Math.floor(r.time % 60)).padStart(2, '0');
+  const rows = [
+    ['到達ウェーブ', `${r.wave} / ${r.total}`],
+    ['撃破数', `${r.kills}`],
+    ['拠点の残りHP', `${Math.ceil(r.baseHp)}`],
+    ['命中率', `${Math.round(r.accuracy * 100)}%`],
+    ['時間', `${min}:${sec}`],
+  ];
+  const table = $('result-stats');
+  table.replaceChildren(
+    ...rows.map(([k, v]) => {
+      const tr = document.createElement('tr');
+      const th = document.createElement('th');
+      const td = document.createElement('td');
+      th.textContent = k;
+      td.textContent = v;
+      tr.append(th, td);
+      return tr;
+    }),
+  );
+  $('result').hidden = false;
+}
+
+function startBattle() {
+  if (RANGE_MODE) return;
+  newBattle();
+  $('start').hidden = true;
+  $('result').hidden = true;
+  $('btn-pause').hidden = false;
+  input.reset();
+  scene.start();
+}
+
+$('btn-start').addEventListener('click', startBattle);
+$('btn-retry').addEventListener('click', startBattle);
+$('btn-skip').addEventListener('click', () => scene.skipPrep?.());
+$('start-hint').textContent = input.touchMode
+  ? '左下で移動、画面タップで照準、右下でジャンプ・ブースト。射撃は自動です。'
+  : 'A / D で移動、マウスで照準、Space でジャンプ、Shift でブースト。射撃は自動です。';
+
+if (RANGE_MODE) {
+  scene = new TestRange(sprites);
+  $('start').hidden = true;
+  $('btn-pause').hidden = false;
+} else {
+  newBattle(); // 出撃画面の背景として表示しておく
+}
+
+// ---------- 一時停止 ----------
 let paused = false;
 
 function pause(reason = '') {
-  if (paused) return;
+  if (paused || !(inBattle() || RANGE_MODE)) return;
   paused = true;
   input.reset();
   input.enabled = false;
@@ -104,6 +176,7 @@ function frame(now) {
   last = now;
 
   if (input.consumePause()) (paused ? resume() : pause());
+  for (const key of input.consumeDebug()) if (DEBUG) debugKey(key);
 
   if (!paused) {
     acc += elapsed;
@@ -127,6 +200,19 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// デバッグ用キー：N = 今のウェーブを片付ける（準備中なら即開始）、K = 拠点を壊す
+function debugKey(key) {
+  if (RANGE_MODE) return;
+  if (key === 'KeyN') {
+    if (scene.state === 'prep') scene.skipPrep();
+    else if (scene.state === 'wave') {
+      scene.spawnQueue.length = 0;
+      for (const e of scene.enemies) e.dead = true;
+    }
+  }
+  if (key === 'KeyK' && inBattle()) scene.baseHp = 0;
+}
+
 function renderDebug() {
   const p = scene.player;
   $('debug').textContent = [
@@ -135,7 +221,8 @@ function renderDebug() {
     `moveX ${input.moveX}  jump ${input.jumpHeld}  boost ${input.boostHeld}`,
     `aim ${input.aim.x.toFixed(0)},${input.aim.y.toFixed(0)}  deg ${p.aimDeg.toFixed(0)}`,
     `player ${p.x.toFixed(0)},${p.y.toFixed(0)}  ground ${p.onGround}  energy ${p.boostEnergy.toFixed(0)}`,
-    `bullets ${scene.bullets.length}  particles ${scene.particles.length}`,
+    `state ${scene.state ?? 'range'}  enemies ${scene.enemies?.length ?? '-'}  bullets ${scene.bullets.length}`,
+    RANGE_MODE ? '' : 'keys: N = wave clear / K = base destroy',
   ].join('\n');
 }
 
@@ -144,4 +231,11 @@ resize();
 requestAnimationFrame(frame);
 
 // 自動テストから状態を読めるようにする
-window.__game = { scene, input, get scale() { return scale; }, get paused() { return paused; }, get rotated() { return rotated; } };
+window.__game = {
+  get scene() { return scene; },
+  input,
+  get scale() { return scale; },
+  get paused() { return paused; },
+  get rotated() { return rotated; },
+  startBattle,
+};

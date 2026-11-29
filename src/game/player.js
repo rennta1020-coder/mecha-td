@@ -35,7 +35,8 @@ export class Player {
     return { x: o.x + d.x * 12, y: o.y + d.y * 12 };
   }
 
-  update(dt, input, spawnBullet) {
+  /** @param canFire 射程内に敵がいるとき true（いなければ撃たない） */
+  update(dt, input, spawnBullet, canFire = true) {
     const b = PLAYER.boost;
     const move = input.moveX;
 
@@ -109,8 +110,8 @@ export class Player {
     this.aimDeg = deg;
 
     // 自動射撃
-    this.fireTimer -= dt;
-    if (this.fireTimer <= 0) {
+    this.fireTimer = Math.max(canFire ? -1 : 0, this.fireTimer - dt);
+    if (canFire && this.fireTimer <= 0) {
       this.fireTimer += WEAPON.interval;
       const m = this.muzzle;
       const d = this.aimDir;

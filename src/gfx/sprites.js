@@ -50,29 +50,46 @@ const DRONE_ROWS = [
   '....KKKK....',
 ];
 
-const WALKER_ROWS = [
+// ウォーカー（左向きに歩く）。上半身は共通、脚だけ2コマ
+const WALKER_BODY = [
   '....KKKKKK....',
-  '...KrrRRRRK...',
-  '..KWWRRRRRRK..',
-  '..KRRRRRRRMK..',
-  '...KMMMMMMK...',
-  '....KKKKKK....',
-  '....KGK.KGK...',
-  '....KGK.KGK...',
-  '...KRRK.KRRK..',
-  '..KMMMK.KMMMK.',
-  '..KKKKK.KKKKK.',
+  '...KrrrRRRK...',
+  '..KrWWRRRRRK..',
+  '.KKRWWRRRRMK..',
+  'KgKRRRRRRRMK..',
+  'KgKRRRRRRMMK..',
+  '.KKMMMMMMMK...',
+  '...KKKKKKKK...',
 ];
+const WALKER_LEGS_A = [
+  '...KGK..KGK...',
+  '..KGK....KGK..',
+  '..KRRK..KRRK..',
+  '.KMMMK..KMMMK.',
+  '.KKKKK..KKKKK.',
+];
+const WALKER_LEGS_B = [
+  '....KGKKGK....',
+  '....KGKKGK....',
+  '...KRRKKRRK...',
+  '..KMMMKKMMMK..',
+  '..KKKKKKKKKK..',
+];
+const WALKER_ROWS = [...WALKER_BODY, ...WALKER_LEGS_A];
+const WALKER_ROWS_B = [...WALKER_BODY, ...WALKER_LEGS_B];
 
 export function loadSprites() {
   const player = makeSprite('player', PLAYER_ROWS, PALETTE);
   const drone = makeSprite('drone', DRONE_ROWS, PALETTE);
   const walker = makeSprite('walker', WALKER_ROWS, PALETTE);
+  const walkerB = makeSprite('walkerB', WALKER_ROWS_B, PALETTE);
   return {
     player,
     drone,
     walker,
+    walkerB,
     droneFlash: makeSilhouette('drone', drone),
     walkerFlash: makeSilhouette('walker', walker),
+    walkerBFlash: makeSilhouette('walkerB', walkerB),
   };
 }

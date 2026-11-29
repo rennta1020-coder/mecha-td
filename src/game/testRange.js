@@ -1,7 +1,10 @@
 // M0「試射場」：操作・照準・射撃・描画の確認用シーン。
 // 本番の敵やウェーブは M1 以降で battle/ 側に作る。
-import { VIEW_W, VIEW_H, GROUND_Y, BASE, PLAYER, WEAPON } from '../config.js';
+import { VIEW_W, GROUND_Y, PLAYER, WEAPON } from '../config.js';
 import { Player } from './player.js';
+import { drawBackground, drawBase } from './stageArt.js';
+import { drawAim } from './battle.js';
+import { drawText } from '../gfx/font.js';
 
 const MAX_BULLETS = 300;
 
@@ -16,7 +19,7 @@ export class TestRange {
     this.targets = [
       { kind: 'drone', x: 380, y: 80, baseY: 80, w: 12, h: 6, hp: 8, maxHp: 8, flash: 0, phase: 0, dead: 0 },
       { kind: 'drone', x: 300, y: 120, baseY: 120, w: 12, h: 6, hp: 8, maxHp: 8, flash: 0, phase: 2, dead: 0 },
-      { kind: 'walker', x: 400, y: GROUND_Y - 11, baseY: GROUND_Y - 11, w: 14, h: 11, hp: 14, maxHp: 14, flash: 0, phase: 0, dead: 0 },
+      { kind: 'walker', x: 400, y: GROUND_Y - 7, baseY: GROUND_Y - 7, w: 14, h: 13, hp: 14, maxHp: 14, flash: 0, phase: 0, dead: 0 },
     ];
   }
 
@@ -137,69 +140,6 @@ function segmentHitsRect(x0, y0, x1, y1, rx, ry, rw, rh) {
   return false;
 }
 
-function drawBackground(ctx, t) {
-  // 空：色の帯でドット絵らしいグラデーション
-  const bands = ['#121a33', '#16213f', '#1c2a4d', '#24365c', '#2f456b', '#3d5677'];
-  const bh = Math.ceil(GROUND_Y / bands.length);
-  bands.forEach((c, i) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(0, i * bh, VIEW_W, bh);
-  });
-  // 遠景のビル群（ゆっくり流れる）
-  ctx.fillStyle = '#1a2440';
-  const off = (t * 4) % 60;
-  for (let i = -1; i < 10; i++) {
-    const x = Math.round(i * 60 - off);
-    const h = 30 + ((i * 37) % 4) * 12 + ((i + 7) % 3) * 8;
-    ctx.fillRect(x, GROUND_Y - h, 34, h);
-    ctx.fillRect(x + 38, GROUND_Y - h * 0.6, 18, h * 0.6);
-  }
-  // 地面
-  ctx.fillStyle = '#2b2f3a';
-  ctx.fillRect(0, GROUND_Y, VIEW_W, VIEW_H - GROUND_Y);
-  ctx.fillStyle = '#4a5061';
-  ctx.fillRect(0, GROUND_Y, VIEW_W, 1);
-  ctx.fillStyle = '#353a47';
-  for (let x = 0; x < VIEW_W; x += 16) ctx.fillRect(x, GROUND_Y + 6, 8, 1);
-}
-
-function drawBase(ctx) {
-  const x = BASE.x;
-  const w = BASE.width;
-  ctx.fillStyle = '#151a26';
-  ctx.fillRect(x, GROUND_Y - 70, w, 70);
-  ctx.fillStyle = '#3a4a6b';
-  ctx.fillRect(x, GROUND_Y - 68, w - 2, 68);
-  ctx.fillStyle = '#5a7099';
-  ctx.fillRect(x, GROUND_Y - 68, w - 2, 2);
-  for (let y = GROUND_Y - 60; y < GROUND_Y - 4; y += 10) {
-    ctx.fillStyle = '#2a3550';
-    ctx.fillRect(x + 4, y, w - 10, 6);
-    ctx.fillStyle = '#4d8dff';
-    ctx.fillRect(x + w - 8, y + 2, 2, 2);
-  }
-}
-
-function drawAim(ctx, player, input, t) {
-  const m = player.muzzle;
-  const ax = Math.round(input.aim.x);
-  const ay = Math.round(input.aim.y);
-  // 点線の照準線
-  const d = Math.hypot(ax - m.x, ay - m.y);
-  const n = Math.floor(d / 6);
-  ctx.fillStyle = 'rgba(255,233,168,0.45)';
-  for (let i = 1; i < n; i++) {
-    ctx.fillRect(Math.round(m.x + ((ax - m.x) * i) / n), Math.round(m.y + ((ay - m.y) * i) / n), 1, 1);
-  }
-  // 照準マーク
-  const blink = Math.floor(t * 4) % 2 ? '#ffe9a8' : '#ffffff';
-  ctx.fillStyle = blink;
-  ctx.fillRect(ax - 5, ay, 3, 1);
-  ctx.fillRect(ax + 3, ay, 3, 1);
-  ctx.fillRect(ax, ay - 5, 1, 3);
-  ctx.fillRect(ax, ay + 3, 1, 3);
-}
-
 function drawHud(ctx, player, hits) {
   // ブーストゲージ（自機の頭上）
   const p = player;
@@ -212,8 +152,5 @@ function drawHud(ctx, player, hits) {
   ctx.fillRect(x, y, Math.round((w * p.boostEnergy) / PLAYER.boost.max), 2);
 
   // 左上：表示テスト
-  ctx.fillStyle = '#e8ecf5';
-  ctx.font = '8px monospace';
-  ctx.textBaseline = 'top';
-  ctx.fillText(`M0 TEST RANGE   HITS ${hits}`, 36, 6);
+  drawText(ctx, `TEST RANGE   HITS ${hits}`, 36, 6);
 }
