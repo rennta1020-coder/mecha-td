@@ -17,18 +17,36 @@ buffer.height = VIEW_H;
 const ctx = buffer.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
+const app = $('app');
 let scale = 1;
+let rotated = false;
+
+// 縦向きのタッチ端末では #app を90度（時計回り）回し、横画面として見せる。
+// 端末の上側が左に来るように持つと正しい向きになる。
 function resize() {
+  const vw = innerWidth;
+  const vh = innerHeight;
+  rotated = input.touchMode && vh > vw;
+  const appW = rotated ? vh : vw;
+  const appH = rotated ? vw : vh;
+  app.style.width = `${appW}px`;
+  app.style.height = `${appH}px`;
+  app.style.transform = rotated ? 'rotate(90deg) translateY(-100%)' : 'none';
+  app.classList.toggle('rotated', rotated);
+
   const dpr = window.devicePixelRatio || 1;
-  const availW = Math.floor(innerWidth * dpr);
-  const availH = Math.floor(innerHeight * dpr);
-  scale = Math.max(1, Math.floor(Math.min(availW / VIEW_W, availH / VIEW_H)));
+  scale = Math.max(1, Math.floor(Math.min((appW * dpr) / VIEW_W, (appH * dpr) / VIEW_H)));
   screen.width = VIEW_W * scale;
   screen.height = VIEW_H * scale;
   screen.style.width = `${screen.width / dpr}px`;
   screen.style.height = `${screen.height / dpr}px`;
   screenCtx.imageSmoothingEnabled = false;
-  updateRotateNotice();
+}
+
+/** 画面上の座標 → #app 内の座標（回転分を戻す） */
+function toLocal(clientX, clientY) {
+  if (!rotated) return { x: clientX, y: clientY };
+  return { x: clientY, y: innerWidth - clientX };
 }
 
 const input = new Input({
@@ -37,14 +55,15 @@ const input = new Input({
   pad: $('pad'),
   jumpBtn: $('btn-jump'),
   boostBtn: $('btn-boost'),
+  toLocal,
 });
+input.onTouchModeChange = resize;
 
 const sprites = loadSprites();
 const scene = new TestRange(sprites);
 
 // ---------- 一時停止・横向き案内 ----------
 let paused = false;
-let rotateBlocked = false;
 
 function pause(reason = '') {
   if (paused) return;
@@ -55,19 +74,11 @@ function pause(reason = '') {
   $('overlay').hidden = false;
 }
 function resume() {
-  if (rotateBlocked) return;
   paused = false;
   input.reset();
   input.enabled = true;
   $('overlay').hidden = true;
   last = performance.now();
-}
-
-function updateRotateNotice() {
-  const portrait = innerHeight > innerWidth;
-  rotateBlocked = input.touchMode && portrait;
-  $('rotate').hidden = !rotateBlocked;
-  if (rotateBlocked) pause('横向きに戻したら「再開」を押してください');
 }
 
 $('btn-pause').addEventListener('click', () => (paused ? resume() : pause()));
@@ -78,6 +89,8 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 100));
+// iOS は向きが変わった直後のサイズが確定しないことがあるため、少し後にも合わせ直す
+addEventListener('resize', () => setTimeout(resize, 250));
 
 // ---------- メインループ（固定間隔で更新） ----------
 let last = performance.now();
@@ -118,7 +131,7 @@ function renderDebug() {
   const p = scene.player;
   $('debug').textContent = [
     `FPS ${fps}  scale x${scale}  dpr ${devicePixelRatio}`,
-    `viewport ${innerWidth}x${innerHeight}  touch ${input.touchMode}`,
+    `viewport ${innerWidth}x${innerHeight}  touch ${input.touchMode}  rotated ${rotated}`,
     `moveX ${input.moveX}  jump ${input.jumpHeld}  boost ${input.boostHeld}`,
     `aim ${input.aim.x.toFixed(0)},${input.aim.y.toFixed(0)}  deg ${p.aimDeg.toFixed(0)}`,
     `player ${p.x.toFixed(0)},${p.y.toFixed(0)}  ground ${p.onGround}  energy ${p.boostEnergy.toFixed(0)}`,
@@ -131,4 +144,4 @@ resize();
 requestAnimationFrame(frame);
 
 // 自動テストから状態を読めるようにする
-window.__game = { scene, input, get scale() { return scale; }, get paused() { return paused; } };
+window.__game = { scene, input, get scale() { return scale; }, get paused() { return paused; }, get rotated() { return rotated; } };

@@ -91,10 +91,6 @@ export class TestRange {
     drawBackground(ctx, this.t);
     drawBase(ctx);
 
-    // 自機の行動範囲（うっすら）
-    ctx.fillStyle = 'rgba(77,141,255,0.08)';
-    ctx.fillRect(PLAYER.minX - PLAYER.width / 2, GROUND_Y + 1, PLAYER.maxX - PLAYER.minX + PLAYER.width, 3);
-
     for (const tg of this.targets) {
       if (tg.dead > 0) continue;
       const img = tg.flash > 0 ? this.sprites[`${tg.kind}Flash`] : this.sprites[tg.kind];

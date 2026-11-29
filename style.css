@@ -28,8 +28,27 @@ html, body {
   overscroll-behavior: none;
 }
 
-#stage {
+/* ゲーム全体の入れ物。サイズと回転は main.js が設定する。
+   transform を持つので、中の position: fixed はこの入れ物が基準になる */
+#app {
   position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+/* 縦向きで90度回したとき、端末の上下の安全領域が画面の左右になる */
+#app.rotated {
+  --safe-l: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-left, 0px);
+}
+
+#stage {
+  position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
@@ -112,7 +131,7 @@ html, body {
 }
 
 /* ---------- 重ね表示 ---------- */
-#overlay, #rotate {
+#overlay {
   position: fixed;
   inset: 0;
   display: grid;
@@ -120,8 +139,7 @@ html, body {
   background: rgba(5, 8, 14, 0.72);
   z-index: 10;
 }
-#overlay[hidden], #rotate[hidden] { display: none; }
-#rotate { background: var(--bg); z-index: 20; }
+#overlay[hidden] { display: none; }
 
 .panel {
   text-align: center;
@@ -140,9 +158,6 @@ html, body {
   color: #fff;
   font: 700 17px/1 system-ui, sans-serif;
 }
-.rotate-icon { font-size: 48px; animation: spin 2.4s ease-in-out infinite; }
-@keyframes spin { 50% { transform: rotate(90deg); } 100% { transform: rotate(90deg); } }
-@media (prefers-reduced-motion: reduce) { .rotate-icon { animation: none; } }
 
 #debug {
   position: fixed;
