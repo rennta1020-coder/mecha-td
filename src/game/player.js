@@ -44,6 +44,11 @@ export class Player {
   /** @returns true なら今の攻撃で撃破された */
   takeDamage(dmg) {
     if (this.dead || this.invuln > 0) return false;
+    if (this.lo.dodge && Math.random() < this.lo.dodge) {
+      this.dodged = 0.3; // 回避（MISS 表示用）
+      return false;
+    }
+    if (this.lo.armor) dmg = Math.max(1, dmg - this.lo.armor);
     if (this.boosting && this.lo.uniques.has('boostShield')) dmg *= 0.5;
     const absorbed = Math.min(this.shield, dmg);
     this.shield -= absorbed;
@@ -111,6 +116,8 @@ export class Player {
       return;
     }
     this.invuln = Math.max(0, this.invuln - dt);
+    this.dodged = Math.max(0, (this.dodged ?? 0) - dt);
+    if (this.lo.regen) this.hp = Math.min(this.lo.maxHp, this.hp + this.lo.regen * dt); // 自己修復
     if (this.shieldDelay > 0) this.shieldDelay -= dt;
     else this.shield = Math.min(lo.maxShield, this.shield + PLAYER.shieldRegen * lo.shieldRegenMul * dt);
     const move = input.moveX;

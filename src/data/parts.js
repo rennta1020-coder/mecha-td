@@ -185,15 +185,47 @@ export const BASES = {
     kind: 'gen', name: '冷却ジェネレーター', weight: 9, look: 'cool',
     stats: { boostMax: 110, boostRegen: 58, shield: 30 }, scale: ['boostRegen'], desc: 'ブーストの回復がとても速い',
   },
-  // ---- モジュール（ランダム効果だけを持つ） ----
-  module: { kind: 'module', name: '拡張モジュール', weight: 3, look: 'module', stats: {}, scale: [], desc: '効果はモジュールごとに違う' },
+  // ---- モジュール：固有の効果（implicit）＋ランダム効果。拡張モジュールはランダム効果だけ ----
+  module: { kind: 'module', name: '拡張モジュール', weight: 3, look: 'module', group: '汎用', stats: {}, scale: [], desc: '効果はモジュールごとに違う' },
+  modPower: { kind: 'module', name: '火器管制ユニット', weight: 3, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { damage: 0.1 }, desc: '攻撃力が上がる' },
+  modRapid: { kind: 'module', name: '連射制御装置', weight: 3, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { fireRate: 0.08 }, desc: '主武器の連射が上がる' },
+  modCrit: { kind: 'module', name: '照準解析AI', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { crit: 0.05 }, desc: 'クリティカル率が上がる' },
+  modCritDmg: { kind: 'module', name: '弱点貫通プログラム', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { critDamage: 0.25 }, desc: 'クリティカルの威力が上がる' },
+  modRange: { kind: 'module', name: '長距離スコープ', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { range: 0.15 }, desc: '主武器の射程が伸びる' },
+  modAir: { kind: 'module', name: '対空レーダー', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { airDamage: 0.18 }, desc: '空の敵へのダメージが上がる' },
+  modGround: { kind: 'module', name: '対地センサー', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { groundDamage: 0.18 }, desc: '地上の敵へのダメージが上がる' },
+  modExecute: { kind: 'module', name: 'とどめ回路', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { executeLow: 0.3 }, desc: 'HPが3割を切った敵へのダメージが上がる' },
+  modHunter: { kind: 'module', name: '大物狩りデータ', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { eliteDamage: 0.25 }, desc: 'エリートとボスへのダメージが上がる' },
+  modBlast: { kind: 'module', name: '炸薬増量キット', weight: 3, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { splashRadius: 0.25, subDamage: 0.1 }, desc: '爆発の範囲と副武器の威力が上がる' },
+  modMelee: { kind: 'module', name: '白兵戦プログラム', weight: 2, look: 'module', group: '攻撃', stats: {}, scale: [], implicit: { meleeDamage: 0.3 }, desc: '近接武器の威力が上がる' },
+  modArmor: { kind: 'module', name: '複合装甲板', weight: 6, look: 'module', group: '防御', stats: {}, scale: [], implicit: { armor: 2 }, desc: '受けるダメージを毎回一定量減らす（重い）' },
+  modShield: { kind: 'module', name: 'シールド増幅器', weight: 3, look: 'module', group: '防御', stats: {}, scale: [], implicit: { shield: 0.2 }, desc: 'シールドが厚くなる' },
+  modRegen: { kind: 'module', name: '自己修復ナノマシン', weight: 3, look: 'module', group: '防御', stats: {}, scale: [], implicit: { regen: 1.5 }, desc: '自機のHPが少しずつ回復する' },
+  modDodge: { kind: 'module', name: '回避アルゴリズム', weight: 2, look: 'module', group: '防御', stats: {}, scale: [], implicit: { dodge: 0.08 }, desc: '一定の確率で攻撃をかわす' },
+  modHp: { kind: 'module', name: '予備フレーム', weight: 5, look: 'module', group: '防御', stats: {}, scale: [], implicit: { hp: 25 }, desc: '自機のHPが増える（重い）' },
+  modThruster: { kind: 'module', name: '補助スラスター', weight: 3, look: 'module', group: '機動', stats: {}, scale: [], implicit: { boost: 0.2, moveSpeed: 0.05 }, desc: 'ブーストが長持ちし、少し速くなる' },
+  modJump: { kind: 'module', name: '跳躍ブースター', weight: 2, look: 'module', group: '機動', stats: {}, scale: [], implicit: { jump: 0.15 }, desc: 'ジャンプが高くなる' },
+  modCooling: { kind: 'module', name: '冷却ファン', weight: 3, look: 'module', group: '機動', stats: {}, scale: [], implicit: { skillCooldown: 0.1, subCooldown: 0.1 }, desc: 'スキルと副武器の再使用が早くなる' },
+  modTurret: { kind: 'module', name: 'タレット指揮リンク', weight: 2, look: 'module', group: '支援', stats: {}, scale: [], implicit: { turretDamage: 0.15 }, desc: 'タレットの攻撃力が上がる' },
+  modTurretRate: { kind: 'module', name: '給弾ベルト', weight: 2, look: 'module', group: '支援', stats: {}, scale: [], implicit: { turretFireRate: 0.15 }, desc: 'タレットの連射が上がる' },
+  modTurretRange: { kind: 'module', name: '広域センサー網', weight: 2, look: 'module', group: '支援', stats: {}, scale: [], implicit: { turretRange: 0.12 }, desc: 'タレットの射程が伸びる' },
+  modBarrier: { kind: 'module', name: 'バリア増幅器', weight: 2, look: 'module', group: '支援', stats: {}, scale: [], implicit: { barrierHp: 0.3 }, desc: 'バリア発生器の耐久が上がる' },
+  modRepair: { kind: 'module', name: '整備ドローン制御', weight: 2, look: 'module', group: '支援', stats: {}, scale: [], implicit: { repairPower: 0.4 }, desc: '修理ドローンの回復量が上がる' },
+  modBase: { kind: 'module', name: '拠点防壁プログラム', weight: 3, look: 'module', group: '支援', stats: {}, scale: [], implicit: { baseArmor: 0.08 }, desc: '拠点が受けるダメージが減る' },
+  modScavenger: { kind: 'module', name: '回収ビーコン', weight: 2, look: 'module', group: '経済', stats: {}, scale: [], implicit: { dropRate: 0.2 }, desc: 'パーツを落とす確率が上がる' },
+  modTrader: { kind: 'module', name: '査定AI', weight: 2, look: 'module', group: '経済', stats: {}, scale: [], implicit: { creditGain: 0.15 }, desc: '獲得クレジットが増える' },
+  modEnergy: { kind: 'module', name: 'エネルギー変換器', weight: 2, look: 'module', group: '経済', stats: {}, scale: [], implicit: { energyGain: 0.15, startEnergy: 20 }, desc: 'エネルギーが多く手に入る' },
+  modRespawn: { kind: 'module', name: '緊急再起動装置', weight: 2, look: 'module', group: '経済', stats: {}, scale: [], implicit: { respawn: 1.5 }, desc: '撃破されてからの再出撃が早くなる' },
 };
 
 // 武器以外のレジェンダリー・ユニークの名前（種類ごと）
 const KIND_NAMES = {
   legs: { names: ['ヘルメス', 'スレイプニル', 'ペガサス', 'グリフォン', '金剛'], uniqueName: 'オリンポス' },
   gen: { names: ['リアクター・ゼロ', 'ブレイブハート', 'アトム', 'ヘリオス・コア'], uniqueName: 'エターナル・エンジン' },
-  module: { names: ['オラクル', 'アカシック', 'ミネルヴァ'], uniqueName: 'パンドラ' },
+  module: {
+    names: ['オラクル', 'アカシック', 'ミネルヴァ', 'ネメシス', 'ウロボロス', 'ヤタガラス', 'ラプラス', 'アルマゲスト', 'アイギス・コード', 'ヘルメス・コード'],
+    uniqueNames: ['パンドラ', 'ソロモン', 'アーカーシャ', 'エメラルド・タブレット', 'アマテラス'],
+  },
 };
 
 /** レジェンダリー以上に付けるコードネーム */
@@ -201,7 +233,7 @@ export function codenameFor(baseKey, rarityKey, rng = Math.random) {
   const base = BASES[baseKey];
   const src = base.names ? base : KIND_NAMES[base.kind];
   if (!src) return null;
-  if (rarityKey === 'unique') return src.uniqueName;
+  if (rarityKey === 'unique') return src.uniqueName ?? src.uniqueNames[Math.floor(rng() * src.uniqueNames.length)];
   if (rarityKey === 'legendary') return src.names[Math.floor(rng() * src.names.length)];
   return null;
 }
@@ -239,7 +271,26 @@ export const AFFIXES = {
   turretRange: { label: (v) => `タレット射程 +${pct(v)}`, range: [0.08, 0.15], kinds: ['module'] },
   energyGain: { label: (v) => `獲得エネルギー +${pct(v)}`, range: [0.1, 0.2], kinds: ['module'] },
   creditGain: { label: (v) => `獲得クレジット +${pct(v)}`, range: [0.1, 0.25], kinds: ['module'] },
+  critDamage: { label: (v) => `クリティカル威力 +${pct(v)}`, range: [0.1, 0.3], kinds: ['main', 'module'] },
+  range: { label: (v) => `射程 +${pct(v)}`, range: [0.06, 0.15], kinds: ['main', 'module'] },
+  splashRadius: { label: (v) => `爆発範囲 +${pct(v)}`, range: [0.1, 0.25], kinds: ['sub', 'module'] },
+  subDamage: { label: (v) => `副武器の威力 +${pct(v)}`, range: [0.1, 0.25], kinds: ['sub', 'module'] },
+  meleeDamage: { label: (v) => `近接の威力 +${pct(v)}`, range: [0.1, 0.3], kinds: ['main', 'module'] },
+  armor: { label: (v) => `装甲 +${round1(v)}（被ダメージを減らす）`, range: [1, 2.5], kinds: ['legs', 'module'], flat: true },
+  dodge: { label: (v) => `回避率 +${pct(v)}`, range: [0.03, 0.07], kinds: ['legs', 'module'] },
+  regen: { label: (v) => `自己修復 毎秒 +${round1(v)}`, range: [0.5, 1.5], kinds: ['gen', 'module'], flat: true },
+  jump: { label: (v) => `ジャンプ力 +${pct(v)}`, range: [0.06, 0.15], kinds: ['legs', 'module'] },
+  executeLow: { label: (v) => `弱った敵へのダメージ +${pct(v)}`, range: [0.15, 0.35], kinds: ['main', 'module'] },
+  eliteDamage: { label: (v) => `エリート・ボスへのダメージ +${pct(v)}`, range: [0.1, 0.3], kinds: ['main', 'sub', 'module'] },
+  turretFireRate: { label: (v) => `タレット連射 +${pct(v)}`, range: [0.08, 0.18], kinds: ['module', 'gen'] },
+  barrierHp: { label: (v) => `バリア耐久 +${pct(v)}`, range: [0.15, 0.35], kinds: ['module', 'gen'] },
+  repairPower: { label: (v) => `修理ドローン回復 +${pct(v)}`, range: [0.2, 0.45], kinds: ['module'] },
+  baseArmor: { label: (v) => `拠点の被ダメージ -${pct(v)}`, range: [0.04, 0.1], kinds: ['legs', 'module'] },
+  dropRate: { label: (v) => `ドロップ率 +${pct(v)}`, range: [0.1, 0.25], kinds: ['module'] },
+  startEnergy: { label: (v) => `開始時エネルギー +${Math.round(v)}`, range: [10, 30], kinds: ['module', 'gen'], flat: true },
+  respawn: { label: (v) => `再出撃 -${round1(v)}秒`, range: [0.5, 1.5], kinds: ['module', 'legs'], flat: true },
 };
+const round1 = (v) => Math.round(v * 10) / 10;
 
 /** レジェンダリー以上だけが持つ、戦い方が変わる特殊効果 */
 export const SPECIALS = {
@@ -268,7 +319,9 @@ let nextId = Date.now() % 1e9;
  * @param opts { ilvl, baseKey?, kind?, minRarity? }
  */
 export function generateItem(rng, { ilvl = 1, baseKey, kind, minRarity = 0, rarityBoost = 0, rarity: fixedRarity } = {}) {
-  const pool = Object.keys(BASES).filter((k) => !kind || BASES[k].kind === kind);
+  // 種類ごとの出やすさを決めてから、その種類の中で選ぶ（モジュールばかり出ないように）
+  const kindPick = kind ?? pickWeighted(rng, KIND_WEIGHTS);
+  const pool = Object.keys(BASES).filter((k) => BASES[k].kind === kindPick);
   const key = baseKey ?? pool[Math.floor(rng() * pool.length)];
   const base = BASES[key];
   const rarity = fixedRarity ?? rollRarity(rng, minRarity, rarityBoost);
@@ -289,6 +342,15 @@ export function generateItem(rng, { ilvl = 1, baseKey, kind, minRarity = 0, rari
   const code = codenameFor(key, r.key, rng);
   if (code) item.codename = code;
   return item;
+}
+
+const KIND_WEIGHTS = { main: 30, sub: 18, legs: 12, gen: 12, module: 28 };
+
+function pickWeighted(rng, table) {
+  const entries = Object.entries(table);
+  let x = rng() * entries.reduce((a, [, w]) => a + w, 0);
+  for (const [k, w] of entries) if ((x -= w) < 0) return k;
+  return entries[0][0];
 }
 
 function rollRarity(rng, min, boost) {
@@ -343,10 +405,21 @@ export function describeItem(item) {
   } else if (base.kind === 'gen') {
     lines.push(`ブースト ${Math.round(st.boostMax)}・シールド ${Math.round(st.shield)}`);
   }
+  for (const [k, v] of Object.entries(implicitValues(item))) lines.push(`◆ ${AFFIXES[k].label(v)}`);
   for (const a of Object.keys(item.affixes)) lines.push(AFFIXES[a].label(affixValue(item, a)));
   for (const e of item.effects ?? []) lines.push(`★ ${SPECIALS[e].label}`);
   const name = `${item.codename ? `《${item.codename}》` : base.name}${item.up ? ` +${item.up}` : ''}`;
-  return { name, typeName: base.name, coded: !!item.codename, kind: base.kind, weight: base.weight, desc: base.desc, lines, rarity: rarityOf(item.rarity) };
+  return { name, group: base.group, typeName: base.name, coded: !!item.codename, kind: base.kind, weight: base.weight, desc: base.desc, lines, rarity: rarityOf(item.rarity) };
+}
+
+/** モジュールの固有効果（アイテムレベル・レアリティ・強化値で伸びる） */
+export function implicitValues(item) {
+  const imp = BASES[item.base].implicit;
+  if (!imp) return {};
+  const mul = (1 + 0.04 * (item.ilvl - 1)) * (1 + 0.06 * rarityIndex(item.rarity)) * (1 + UPGRADE.affixPer * (item.up ?? 0));
+  const out = {};
+  for (const [k, v] of Object.entries(imp)) out[k] = round(v * mul);
+  return out;
 }
 
 /** 強化値を反映したランダム効果の値 */
