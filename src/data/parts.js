@@ -218,22 +218,33 @@ export const BASES = {
   modRespawn: { kind: 'module', name: '緊急再起動装置', weight: 2, look: 'module', group: '経済', stats: {}, scale: [], implicit: { respawn: 1.5 }, desc: '撃破されてからの再出撃が早くなる' },
 };
 
-// 武器以外のレジェンダリー・ユニークの名前（種類ごと）
-const KIND_NAMES = {
-  legs: { names: ['ヘルメス', 'スレイプニル', 'ペガサス', 'グリフォン', '金剛'], uniqueName: 'オリンポス' },
-  gen: { names: ['リアクター・ゼロ', 'ブレイブハート', 'アトム', 'ヘリオス・コア'], uniqueName: 'エターナル・エンジン' },
-  module: {
-    names: ['オラクル', 'アカシック', 'ミネルヴァ', 'ネメシス', 'ウロボロス', 'ヤタガラス', 'ラプラス', 'アルマゲスト', 'アイギス・コード', 'ヘルメス・コード'],
-    uniqueNames: ['パンドラ', 'ソロモン', 'アーカーシャ', 'エメラルド・タブレット', 'アマテラス'],
-  },
+// 武器以外のレジェンダリーの名前（種類ごとの共通の候補）
+export const KIND_NAMES = {
+  legs: { names: ['ヘルメス', 'スレイプニル', 'ペガサス', 'グリフォン', '金剛'] },
+  gen: { names: ['リアクター・ゼロ', 'ブレイブハート', 'アトム', 'ヘリオス・コア'] },
+  module: { names: ['オラクル', 'アカシック', 'ミネルヴァ', 'ネメシス', 'ウロボロス', 'ヤタガラス', 'ラプラス', 'アルマゲスト', 'アイギス・コード', 'ヘルメス・コード'] },
 };
+
+// ユニークの名前は、パーツの種類ごとに1つずつ。ゲーム内のほかの名前と被らない（tests/modules_test.py で確認）
+const UNIQUE_NAMES = {
+  legsStd: 'オリンポス', legsLight: 'タラリア', legsHeavy: 'コロッサス', legsHover: 'ニンバス', legsReverse: 'フェンリル',
+  genStd: 'エターナル・エンジン', genCap: 'ユグドラシル', genShield: 'アヴァロン', genPower: 'プロメテウス', genCool: 'ニヴルヘイム',
+  module: 'パンドラ',
+  modPower: 'アレス', modRapid: 'クロノス', modCrit: 'ホルスの眼', modCritDmg: 'ロンギヌス', modRange: 'オリオン',
+  modAir: 'ガルーダ', modGround: 'ヨルムンガンド', modExecute: 'タナトス', modHunter: 'ニムロド', modBlast: 'ヴォルカヌス',
+  modMelee: 'スサノオ', modArmor: 'アダマント', modShield: 'アイアス', modRegen: 'アスクレピオス', modDodge: 'シャドウダンサー',
+  modHp: 'ゴーレム', modThruster: 'イカロス', modJump: 'ハヌマーン', modCooling: 'ボレアス', modTurret: 'カエサル',
+  modTurretRate: 'ブリアレオス', modTurretRange: 'アルゴス', modBarrier: 'ヘイムダル', modRepair: 'エイル',
+  modBase: 'キャメロット', modScavenger: 'エルドラド', modTrader: 'メルクリウス', modEnergy: 'アマテラス', modRespawn: 'フェニックス',
+};
+for (const [k, n] of Object.entries(UNIQUE_NAMES)) BASES[k].uniqueName = n;
 
 /** レジェンダリー以上に付けるコードネーム */
 export function codenameFor(baseKey, rarityKey, rng = Math.random) {
   const base = BASES[baseKey];
   const src = base.names ? base : KIND_NAMES[base.kind];
   if (!src) return null;
-  if (rarityKey === 'unique') return src.uniqueName ?? src.uniqueNames[Math.floor(rng() * src.uniqueNames.length)];
+  if (rarityKey === 'unique') return base.uniqueName ?? null;
   if (rarityKey === 'legendary') return src.names[Math.floor(rng() * src.names.length)];
   return null;
 }
@@ -387,6 +398,8 @@ export function normalizeItem(it) {
   delete it.epithet;
   it.up ??= 0;
   if (!it.codename && rarityIndex(it.rarity) >= 4) it.codename = codenameFor(it.base, it.rarity);
+  // ユニークは種類ごとに名前が1つ。以前の共通の名前を付け直す
+  if (it.rarity === 'unique' && BASES[it.base]?.uniqueName) it.codename = BASES[it.base].uniqueName;
   return it;
 }
 

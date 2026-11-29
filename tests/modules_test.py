@@ -40,7 +40,21 @@ CHECK = r"""async () => {
   const c = computeLoadout([...base.items, bl], { ...base.equipped, main: bl.id });
   const d = computeLoadout([...base.items, bl, mel], { ...base.equipped, main: bl.id, mod1: mel.id });
   out.push(`白兵戦プログラム:${d.main.damage > c.main.damage ? 'OK' : 'NG'}`);
-  return { count: mods.length, out };
+  // ユニークの名前：全種類にあり、互いにもほかの名前（レジェンダリー名・機体・スキル・パーツ名）とも被らない
+  const { FRAMES, SKILLS } = await import('/src/data/frames.js');
+  const uniq = Object.entries(BASES).map(([k, b]) => [k, b.uniqueName]);
+  const missing = uniq.filter(([, n]) => !n).map(([k]) => k);
+  const others = [
+    ...Object.values(BASES).flatMap((b) => [b.name, ...(b.names ?? [])]),
+    ...Object.values(P.KIND_NAMES).flatMap((x) => x.names),
+    ...Object.values(FRAMES).map((f) => f.name), ...Object.values(SKILLS).map((x) => x.name),
+  ];
+  const names = uniq.map(([, n]) => n);
+  const dup = names.filter((n, i) => names.indexOf(n) !== i || others.includes(n));
+  const gen = Object.keys(BASES).map((k) => generateItem(Math.random, { baseKey: k, rarity: 5 }).codename);
+  const genOk = gen.every((n, i) => n === names[i]);
+  const old = P.normalizeItem({ id: 'x', base: 'legsHeavy', rarity: 'unique', codename: 'オリンポス', affixes: [], effects: [] }).codename;
+  return { count: mods.length, out, uniqueCheck: `ユニーク名 ${names.length}種 未設定:${missing.join(',') || 'なし'} 重複:${dup.join(',') || 'なし'} 生成一致:${genOk} 旧セーブ→${old}` };
 }"""
 
 # 戦闘中の効き目：装甲・自己修復・回避・タレット連射・開始エネルギー
@@ -71,6 +85,7 @@ async def main():
         r = await pg.evaluate(CHECK)
         print("module types:", r["count"])
         print("loadout:", " ".join(r["out"]))
+        print(r["uniqueCheck"])
         print("runtime:", await pg.evaluate(RUNTIME))
         # ガレージ：モジュールを大量に持たせて絞り込み
         await pg.evaluate("""import('/src/data/parts.js').then(({ generateItem, BASES }) => {
