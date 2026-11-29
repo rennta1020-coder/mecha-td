@@ -55,6 +55,7 @@ python3 tests/rotate_test.py
 python3 tests/m1_test.py      # 戦闘の流れ
 python3 tests/m2_test.py      # 防衛準備・敵全種・ボス・再出撃
 python3 tests/m3_test.py      # ガレージ・ドロップ・セーブ・タレット強化とバリア
+python3 tests/result_layout_test.py  # 結果画面のボタンがどの画面サイズでも押せるか
 python3 tests/balance.py 3    # 早回しで最後まで遊ばせて難しさを確認
 python3 tests/sprite_sheet.py # ドット絵の一覧画像
 ```

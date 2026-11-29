@@ -38,6 +38,7 @@ html, body {
   height: 100vh;
   transform-origin: 0 0;
   overflow: hidden;
+  container: game / size; /* 中の画面が #app の大きさに合わせて詰められるように */
 }
 /* 縦向きで90度回したとき、端末の上下の安全領域が画面の左右になる */
 #app.rotated {
@@ -63,6 +64,7 @@ html, body {
 
 /* ---------- タッチ操作部 ---------- */
 #touch-ui[hidden] { display: none; }
+#app.menu #touch-ui { display: none; } /* 出撃前・結果・ガレージの画面では操作部を隠す */
 
 #pad {
   position: fixed;
@@ -135,6 +137,7 @@ html, body {
   position: fixed;
   inset: 0;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   background: rgba(5, 8, 14, 0.72);
   z-index: 10;
@@ -144,7 +147,9 @@ html, body {
 .panel {
   text-align: center;
   padding: 24px 32px;
-  max-width: 90vw;
+  max-width: 92%; /* vw は回転表示中だと端末の縦幅になるので % を使う */
+  max-height: 100%;
+  overflow-y: auto; /* 画面に収まらないときもボタンまで届くように */
 }
 .panel p { margin: 0 0 12px; }
 #overlay-title { font-size: 22px; font-weight: 700; }
@@ -194,6 +199,7 @@ html, body {
   position: fixed;
   inset: 0;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr); /* 中身が高すぎても画面の高さに収める */
   place-items: center;
   background: rgba(5, 8, 14, 0.78);
   z-index: 12;
@@ -256,10 +262,44 @@ html, body {
 #toast .t b { color: var(--rarity); }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-6px); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
-#result-loot { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 0 auto 16px; max-width: 520px; }
-#result-loot .loot { padding: 3px 8px; border-radius: 6px; border: 1px solid var(--rarity); font-size: 12px; }
+/* 結果画面：横長の画面に収まるよう、左に成績・右に回収パーツ・下にボタン。
+   パーツが多いときは右側だけがスクロールし、ボタンは常に見える */
+.result-panel {
+  display: grid;
+  grid-template-columns: auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px 24px;
+  max-height: 100%;
+  padding: calc(10px + var(--safe-t)) 16px calc(10px + var(--safe-b));
+  min-height: 0;
+  text-align: center;
+}
+.result-panel:has(.result-side:not([hidden])) { grid-template-columns: auto minmax(0, 300px); }
+.result-main { align-self: center; }
+.result-side { display: flex; flex-direction: column; min-height: 0; text-align: left; }
+.result-side[hidden] { display: none; }
+.result-buttons { grid-column: 1 / -1; }
+#result-loot-note { font-size: 12px; opacity: 0.75; margin: 0 0 6px; }
+#result-loot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  min-height: 0;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+#result-loot .loot { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--rarity); border-left-width: 3px; font-size: 12px; flex: none; }
 #result-loot .loot b { color: var(--rarity); }
-#result-loot .note { width: 100%; font-size: 12px; opacity: 0.75; margin: 0; }
+
+/* 高さの低い画面（スマホ横持ち・アプリ内表示）では文字とボタンを詰める */
+@container game (max-height: 420px) {
+  .screen .title { font-size: 26px; margin-bottom: 8px; }
+  #result-stats { font-size: 13px; margin-bottom: 0; }
+  #result-stats th, #result-stats td { padding: 1px 0; }
+  #result-stats th { padding-right: 14px; }
+  .primary, .secondary { min-height: 44px; }
+}
 
 /* ---------- ガレージ ---------- */
 #garage { background: rgba(8, 11, 19, 0.96); place-items: stretch; }

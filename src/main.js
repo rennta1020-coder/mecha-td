@@ -140,6 +140,7 @@ function keepLoot(r) {
 }
 
 function showResult(r) {
+  app.classList.add('menu');
   const title = $('result-title');
   title.textContent = r.won ? '防衛成功' : '拠点陥落';
   title.className = `title ${r.won ? 'win' : 'lose'}`;
@@ -167,22 +168,21 @@ function showResult(r) {
   );
   const lootBox = $('result-loot');
   lootBox.replaceChildren();
-  if (r.loot.length) {
-    const note = document.createElement('p');
-    note.className = 'note';
-    note.textContent = r.won ? `回収したパーツ（${r.kept.length}個）` : `回収した ${r.loot.length} 個のうち、持ち帰れたのは ${r.kept.length} 個`;
-    lootBox.append(note);
-    for (const it of r.kept) {
-      const d = describeItem(it);
-      const span = document.createElement('span');
-      span.className = 'loot';
-      span.style.setProperty('--rarity', d.rarity.color);
-      const b = document.createElement('b');
-      b.textContent = d.name;
-      span.append(b, ` ${d.rarity.name} Lv${it.ilvl}`);
-      lootBox.append(span);
-    }
+  $('result-side').hidden = r.loot.length === 0;
+  $('result-loot-note').textContent = r.won
+    ? `回収したパーツ（${r.kept.length}個）`
+    : `回収した ${r.loot.length} 個のうち、持ち帰れたのは ${r.kept.length} 個`;
+  for (const it of r.kept) {
+    const d = describeItem(it);
+    const row = document.createElement('div');
+    row.className = 'loot';
+    row.style.setProperty('--rarity', d.rarity.color);
+    const b = document.createElement('b');
+    b.textContent = d.name;
+    row.append(b, ` ${d.rarity.name} Lv${it.ilvl}`);
+    lootBox.append(row);
   }
+  lootBox.scrollTop = 0;
   $('result').hidden = false;
 }
 
@@ -192,6 +192,7 @@ function startBattle() {
   $('start').hidden = true;
   $('result').hidden = true;
   $('garage').hidden = true;
+  app.classList.remove('menu');
   $('btn-pause').hidden = false;
   $('prep-ui').hidden = true;
   input.reset();
@@ -280,6 +281,7 @@ if (RANGE_MODE) {
   $('btn-pause').hidden = false;
 } else {
   newBattle(); // 出撃画面の背景として表示しておく
+  app.classList.add('menu');
 }
 
 // ---------- 一時停止 ----------
