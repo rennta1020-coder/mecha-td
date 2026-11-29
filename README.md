@@ -31,6 +31,7 @@
 | ブースト | Shift | BOOST ボタン |
 | 固有スキル | Q または右クリック | SKILL ボタン |
 | 一時停止 | Esc | 右上のボタン |
+| 操作方法 | 戦闘中は右上の ? ／ 作戦マップは「操作方法」 | 同じ |
 
 **固有スキル**は機体ごとに違う必殺技です。PC は Q キーか右クリック、スマホは SKILL ボタンで使います。使うと待ち時間が始まり、画面右上に SKILL READY と出る（スマホはボタンが黄色になる）と、また使えます。
 
@@ -76,6 +77,7 @@ python3 tests/modules_test.py # モジュール全30種の効果・系統の絞�
 python3 tests/specials_fx_test.py # 特殊効果の効き目と、レア度ごとの武器の見た目
 python3 tests/cores_test.py    # コア結晶：エリートのドロップ・イベント
 python3 tests/dismantle_test.py # 分解：レア度を選んだ一括分解・複数選択
+python3 tests/help_test.py     # 操作方法：タイトルの表・戦闘中の ?・作戦マップ
 python3 tests/pwa_test.py      # ホーム画面用の設定・オフラインでの起動
 python3 tests/make_icons.py   # アプリのアイコンを自機のドット絵から作り直す
 python3 tests/balance_run.py 2 1 3   # ラン全体を早回し（脅威レベル1と3）

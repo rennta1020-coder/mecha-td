@@ -1,7 +1,7 @@
 // オフラインでも遊べるようにするサービスワーカー
 // 方針：まずネットから取りにいき（更新がすぐ届く）、つながらないときは保存しておいた分を使う
 // ファイルを足したら FILES にも足す（tests/pwa_test.py が抜けを確認する）
-const CACHE = 'mecha-td-v1';
+const CACHE = 'mecha-td-v2';
 const FILES = [
   './',
   'index.html',
@@ -30,6 +30,7 @@ const FILES = [
   'src/main.js',
   'src/run/run.js',
   'src/save.js',
+  'src/ui/controls.js',
   'src/ui/garage.js',
   'src/ui/run-ui.js',
   'icons/icon-192.png',

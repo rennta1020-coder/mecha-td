@@ -44,7 +44,7 @@ export function renderSortie(root, { maxThreat, threat, onChange, onGo, onBack }
 }
 
 /** 分岐マップ */
-export function renderMap(root, run, { onPick, onRetreat, credits }) {
+export function renderMap(root, run, { onPick, onRetreat, onHelp, credits }) {
   root.replaceChildren();
   const wrap = el('div', 'map-wrap');
   const head = el('div', 'map-head');
@@ -59,6 +59,7 @@ export function renderMap(root, run, { onPick, onRetreat, credits }) {
   const pt = el('span', 'stat');
   pt.append(el('small', '', '回収パーツ'), el('b', '', String(run.loot.length)));
   head.append(el('p', 'map-title', '作戦マップ'), hp, th, en, cr, pt);
+  if (onHelp) head.append(btn('操作方法', 'small-btn map-help', onHelp));
   head.append(btn('撤退', 'small-btn danger map-retreat', onRetreat));
   wrap.append(head);
 
