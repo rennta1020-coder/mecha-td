@@ -7,6 +7,7 @@ import { Battle } from './game/battle.js';
 import { STAGE1 } from './data/stage1.js';
 import { sound } from './audio/sound.js';
 import { controlsTable } from './ui/controls.js';
+import { upgradeCostFor } from './game/turrets.js';
 import { ENEMY_NAMES } from './game/enemies.js';
 import { TURRET, CLEAR_CORES } from './config.js';
 import { loadSave, writeSave, addItems, refreshShop } from './save.js';
@@ -104,7 +105,11 @@ function showScreen(id) {
 }
 
 function newBattle() {
-  scene = new Battle(sprites, STAGE1, onBattleEvent, computeLoadout(save.items, save.equipped, save.frame));
+  const rb = researchBonuses(save);
+  scene = new Battle(sprites, STAGE1, onBattleEvent, computeLoadout(save.items, save.equipped, save.frame), {
+    turretMaxLevel: rb.turretMaxLevel,
+    turretTypes: rb.turretTypes,
+  });
 }
 
 /** 画面上部に短い通知を出す */
@@ -333,6 +338,8 @@ function startNodeBattle(n) {
     turrets: run.turrets,
     dropMul: rb.dropMul,
     creditMul: rb.creditMul,
+    turretMaxLevel: rb.turretMaxLevel,
+    turretTypes: rb.turretTypes,
   });
   startScene();
 }
@@ -471,9 +478,11 @@ function showRepair(n) {
 }
 
 function upgradeAllTurrets(run) {
+  const max = researchBonuses(save).turretMaxLevel;
   for (const t of run.turrets) {
-    if (!t || t.level >= TURRET.maxLevel) continue;
-    t.spent += Math.round(TURRET.types[t.type].cost * TURRET.upgradeCost[t.level - 1]);
+    const cost = t && upgradeCostFor(t.type, t.level, max);
+    if (!cost) continue;
+    t.spent += cost;
     t.level++;
   }
 }
@@ -604,14 +613,15 @@ function renderPrep() {
   if (t) {
     const cost = t.upgradeCost;
     if (cost !== null) {
-      items.push(button(`強化 Lv${t.level + 1}`, `EN ${cost}`, () => { scene.upgradeTurret(slot); renderPrep(); }, { disabled: !scene.canUpgrade(slot) }));
+      items.push(button(`強化 Lv${t.level + 1}/${t.maxLevel}`, `EN ${cost}`, () => { scene.upgradeTurret(slot); renderPrep(); }, { disabled: !scene.canUpgrade(slot) }));
     } else {
-      items.push(button('強化', '最大レベル', () => {}, { disabled: true }));
+      items.push(button(`強化 Lv${t.level}`, t.maxLevel < TURRET.maxLevelCap ? '上限（研究で上がる）' : '最大レベル', () => {}, { disabled: true }));
     }
     const refund = Math.floor(t.spent * TURRET.refundRate);
     items.push(button(`撤去`, `EN +${refund}`, () => { scene.removeTurret(slot); renderPrep(); }));
   } else {
     for (const [type, def] of Object.entries(TURRET.types)) {
+      if (!scene.turretUnlocked(type)) continue; // 研究「タレット開発」で増える
       if (type === 'barrier' && scene.turrets.some((x) => x?.type === 'barrier')) continue; // バリアは1基まで
       items.push(button(def.name, `EN ${def.cost}`, () => {
         if (scene.build(slot, type)) selectedSlot = null;

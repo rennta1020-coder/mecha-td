@@ -85,10 +85,14 @@ export const TURRET = {
   startEnergy: 60,
   refundRate: 0.5, // 撤去で戻るエネルギーの割合（強化に使った分も含む）
   baseRepair: { cost: 80, amount: 20 }, // 準備中にエネルギーで拠点を直す
-  maxLevel: 3,
-  upgradeCost: [1.2, 2.0], // Lv2・Lv3 への強化費用（設置費用に対する倍率）
-  // 1レベル上がるごとの伸び
+  maxLevel: 3, // 強化の上限（研究「タレット改良」で +1 ずつ、最大 10）
+  maxLevelCap: 10,
+  // Lv2〜Lv10 への強化費用（設置費用に対する倍率）
+  upgradeCost: [1.2, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0, 4.5, 5.0],
+  // 1レベル上がるごとの伸び（Lv3 まで）
   perLevel: { damage: 1.35, range: 40, interval: 0.85, heal: 1.5, barrierHp: 25, barrierRegen: 1.5 },
+  // Lv4 以降の伸び（強くなりすぎないよう緩やかに）
+  perLevelHigh: { damage: 1.18, range: 12, interval: 0.94, heal: 1.2, barrierHp: 15, barrierRegen: 0.8 },
   types: {
     gun: { name: '対地機銃', cost: 50, range: 230, interval: 0.3, damage: 8, targets: 'ground' },
     // 対空砲は Lv2 から、敵の砲弾・爆弾・ミサイルも撃ち落とす
@@ -96,12 +100,19 @@ export const TURRET = {
     repair: { name: '修理ドローン', cost: 80, heal: 1.5 }, // 拠点HPを毎秒回復
     // 拠点の上にバリアを張り、砲弾・爆弾・弾を受け止める。攻撃を受けないと回復
     barrier: { name: 'バリア発生器', cost: 70, barrierHp: 40, barrierRegen: 3, regenDelay: 3 },
+    // ここから下は研究「タレット開発」で解放（research = 必要な研究段階）
+    // ミサイル砲台：地上・空中どちらも狙う追尾ミサイル。当たると爆発
+    missile: { name: 'ミサイル砲台', cost: 90, range: 300, interval: 1.4, damage: 26, splash: 22, targets: 'both', research: 1 },
+    // レーザー砲：地上の敵を一直線に貫く
+    laser: { name: 'レーザー砲', cost: 100, range: 270, interval: 1.2, damage: 36, targets: 'ground', research: 2 },
+    // EMPタワー：近くの敵をまとめて鈍足（動きと攻撃が半分の速さ）
+    emp: { name: 'EMPタワー', cost: 80, range: 80, interval: 2.2, slow: 1.6, research: 3 },
   },
 };
 
 export const WAVE = {
   firstPrep: 5, // 最初のウェーブまでの準備時間（秒）
-  prep: 10, // ウェーブ間の準備時間（秒）
+  prep: 20, // ウェーブ間の準備時間（秒）
   spawnX: 492, // 出現位置（画面右端の少し外）
 };
 

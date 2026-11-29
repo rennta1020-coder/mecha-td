@@ -699,3 +699,6 @@ html, body {
   #start-hint .controls-grid kbd { font-size: 13px; padding: 3px 7px; }
   #start-hint { padding: 8px 12px; margin-top: 10px !important; }
 }
+/* タレットの種類が増えたので、スマホでは右下のボタンに重ならない幅で折り返す */
+@media (pointer: coarse) { #build-menu { max-width: min(390px, 100%); margin: 0 auto; } }
+#app.touch #build-menu { max-width: min(390px, 100%); margin: 0 auto; }

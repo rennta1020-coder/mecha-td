@@ -8,6 +8,8 @@ export const RESEARCH = {
   turretStart: { name: '先行配備', desc: '出撃時に対地機銃が1基設置済み', levels: [2] },
   repair: { name: '整備班', desc: '修理工場での回復量 +50%', levels: [2] },
   cards: { name: '作戦立案', desc: '強化カードの選択肢 +1（4枚から選ぶ）', levels: [3] },
+  turretTypes: { name: 'タレット開発', desc: '新しいタレットを解放（1段目 ミサイル砲台 → 2段目 レーザー砲 → 3段目 EMPタワー）', levels: [2, 3, 4] },
+  turretLevel: { name: 'タレット改良', desc: 'タレットの強化上限 +1（Lv3 → 最大 Lv10）', levels: [1, 1, 2, 2, 3, 3, 4] },
 };
 
 export const researchLevel = (save, key) => save.research?.[key] ?? 0;
@@ -24,5 +26,7 @@ export function researchBonuses(save) {
     turretStart: L('turretStart') > 0,
     repairMul: 1 + 0.5 * L('repair'),
     cardChoices: 3 + L('cards'),
+    turretMaxLevel: 3 + L('turretLevel'),
+    turretTypes: L('turretTypes'),
   };
 }
