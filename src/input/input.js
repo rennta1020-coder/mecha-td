@@ -10,8 +10,10 @@ const BOOST_KEYS = ['ShiftLeft', 'ShiftRight'];
 const BLOCK_DEFAULT = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...JUMP_KEYS, 'ArrowDown']);
 
 export class Input {
-  constructor({ canvas, touchUi, pad, jumpBtn, boostBtn }) {
+  constructor({ canvas, touchUi, pad, jumpBtn, boostBtn, toLocal }) {
     this.canvas = canvas;
+    // 画面上の座標（clientX/Y）→ ゲームの入れ物 #app 内の座標。回転表示のときに補正が入る
+    this.toLocal = toLocal ?? ((x, y) => ({ x, y }));
     this.touchUi = touchUi;
     this.pad = pad;
     this.jumpBtn = jumpBtn;
@@ -78,16 +80,27 @@ export class Input {
   }
 
   setTouchMode(on) {
+    const changed = this.touchMode !== on;
     this.touchMode = on;
     this.touchUi.hidden = !on;
+    if (changed) this.onTouchModeChange?.();
   }
 
   // ---------- 内部 ----------
+  /** 要素の中心を #app 内の座標で返す（回転していても中心は中心に写る） */
+  #localCenter(el) {
+    const r = el.getBoundingClientRect();
+    return this.toLocal(r.left + r.width / 2, r.top + r.height / 2);
+  }
+
   #toGame(clientX, clientY) {
-    const r = this.canvas.getBoundingClientRect();
+    const p = this.toLocal(clientX, clientY);
+    const c = this.#localCenter(this.canvas);
+    const w = this.canvas.offsetWidth;
+    const h = this.canvas.offsetHeight;
     return {
-      x: ((clientX - r.left) / r.width) * VIEW_W,
-      y: ((clientY - r.top) / r.height) * VIEW_H,
+      x: ((p.x - (c.x - w / 2)) / w) * VIEW_W,
+      y: ((p.y - (c.y - h / 2)) / h) * VIEW_H,
     };
   }
 
@@ -120,7 +133,7 @@ export class Input {
       this.lastPointerType = e.pointerType;
       if (e.pointerType === 'touch' && !this.touchMode) this.setTouchMode(true);
       if (!this.enabled) return;
-      if (e.target.closest('#touch-ui, #btn-pause, #overlay, #rotate')) return;
+      if (e.target.closest('#touch-ui, #btn-pause, #overlay')) return;
       if (e.pointerType === 'mouse') {
         this.#setAim(e.clientX, e.clientY);
         return;
@@ -155,9 +168,9 @@ export class Input {
   #bindTouchUi() {
     // 左右パッド：指の位置で方向を決め、滑らせても追従する
     const updatePad = (e) => {
-      const r = this.pad.getBoundingClientRect();
-      const dx = e.clientX - (r.left + r.width / 2);
-      const dead = r.width * 0.12;
+      const c = this.#localCenter(this.pad);
+      const dx = this.toLocal(e.clientX, e.clientY).x - c.x;
+      const dead = this.pad.offsetWidth * 0.12;
       this.padDir = dx < -dead ? -1 : dx > dead ? 1 : 0;
       this.pad.dataset.dir = String(this.padDir);
     };

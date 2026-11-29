@@ -14,18 +14,25 @@ export class Player {
     this.boosting = false;
     this.boostCooldown = 0; // 回復が始まるまでの残り
     this.fireTimer = 0;
-    this.aimDeg = 20; // 砲口の角度（上が正）
+    this.aimDeg = 20; // 砲口の角度（向いている側を基準に、上が正）
+    this.facing = 1; // 1 = 右向き、-1 = 左向き
   }
 
   get muzzleOrigin() {
     // 肩の位置
-    return { x: this.x + 2, y: this.y - 14 };
+    return { x: this.x + 2 * this.facing, y: this.y - 14 };
+  }
+
+  /** 弾の飛ぶ向き（単位ベクトル） */
+  get aimDir() {
+    const a = this.aimDeg * DEG;
+    return { x: Math.cos(a) * this.facing, y: -Math.sin(a) };
   }
 
   get muzzle() {
     const o = this.muzzleOrigin;
-    const a = this.aimDeg * DEG;
-    return { x: o.x + Math.cos(a) * 12, y: o.y - Math.sin(a) * 12 };
+    const d = this.aimDir;
+    return { x: o.x + d.x * 12, y: o.y + d.y * 12 };
   }
 
   update(dt, input, spawnBullet) {
@@ -93,9 +100,11 @@ export class Player {
       this.onGround = false;
     }
 
-    // 照準：肩から照準点への角度を、前方の可動範囲に収める
+    // 照準：照準点が後ろ側なら振り向き、向いている側の可動範囲に角度を収める
+    if (input.aim.x < this.x - AIM.turnMargin) this.facing = -1;
+    else if (input.aim.x > this.x + AIM.turnMargin) this.facing = 1;
     const o = this.muzzleOrigin;
-    let deg = Math.atan2(-(input.aim.y - o.y), input.aim.x - o.x) / DEG;
+    let deg = Math.atan2(-(input.aim.y - o.y), (input.aim.x - o.x) * this.facing) / DEG;
     deg = Math.max(AIM.minDeg, Math.min(AIM.maxDeg, deg));
     this.aimDeg = deg;
 
@@ -104,8 +113,8 @@ export class Player {
     if (this.fireTimer <= 0) {
       this.fireTimer += WEAPON.interval;
       const m = this.muzzle;
-      const a = this.aimDeg * DEG;
-      spawnBullet(m.x, m.y, Math.cos(a) * WEAPON.bulletSpeed, -Math.sin(a) * WEAPON.bulletSpeed);
+      const d = this.aimDir;
+      spawnBullet(m.x, m.y, d.x * WEAPON.bulletSpeed, d.y * WEAPON.bulletSpeed);
       this.recoil = 1;
     }
     this.recoil = Math.max(0, (this.recoil ?? 0) - dt * 12);
@@ -114,8 +123,13 @@ export class Player {
   draw(ctx, sprites, t) {
     const s = sprites.player;
     const bob = this.onGround && this.vx !== 0 ? Math.round(Math.sin(t * 18)) : 0;
-    const left = Math.round(this.x - s.width / 2);
     const top = Math.round(this.y - s.height) + bob;
+
+    // 左向きのときは左右反転して描く（機体の中心を軸に反転）
+    ctx.save();
+    ctx.translate(Math.round(this.x), 0);
+    ctx.scale(this.facing, 1);
+    const left = -Math.round(s.width / 2);
 
     // ブースト噴射
     if (this.boosting) {
@@ -134,11 +148,10 @@ export class Player {
     ctx.drawImage(s, left, top);
 
     // 腕（砲身）：角度に合わせて回す
-    const o = this.muzzleOrigin;
     const a = this.aimDeg * DEG;
     const back = this.recoil * 2;
     ctx.save();
-    ctx.translate(Math.round(o.x), Math.round(o.y) + bob);
+    ctx.translate(2, Math.round(this.y - 14) + bob);
     ctx.rotate(-a);
     ctx.fillStyle = '#151a26';
     ctx.fillRect(-3 - back, -3, 17, 6);
@@ -146,6 +159,7 @@ export class Player {
     ctx.fillRect(-2 - back, -2, 15, 4);
     ctx.fillStyle = '#a5adbd';
     ctx.fillRect(-2 - back, -2, 15, 1);
+    ctx.restore();
     ctx.restore();
   }
 }

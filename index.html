@@ -12,41 +12,37 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="stage">
-    <canvas id="screen" aria-label="ゲーム画面"></canvas>
-  </div>
-
-  <!-- スマホ用の操作部（タッチ端末でのみ表示） -->
-  <div id="touch-ui" hidden>
-    <div id="pad" aria-label="左右移動">
-      <span class="pad-arrow" data-dir="-1">◀</span>
-      <span class="pad-knob"></span>
-      <span class="pad-arrow" data-dir="1">▶</span>
+  <!-- #app ごと回転させる（iPhone が縦向きのときは90度回して横画面として表示） -->
+  <div id="app">
+    <div id="stage">
+      <canvas id="screen" aria-label="ゲーム画面"></canvas>
     </div>
-    <div id="action-buttons">
-      <button id="btn-boost" class="action" type="button">BOOST</button>
-      <button id="btn-jump" class="action" type="button">JUMP</button>
+
+    <!-- スマホ用の操作部（タッチ端末でのみ表示） -->
+    <div id="touch-ui" hidden>
+      <div id="pad" aria-label="左右移動">
+        <span class="pad-arrow">◀</span>
+        <span class="pad-knob"></span>
+        <span class="pad-arrow">▶</span>
+      </div>
+      <div id="action-buttons">
+        <button id="btn-boost" class="action" type="button">BOOST</button>
+        <button id="btn-jump" class="action" type="button">JUMP</button>
+      </div>
     </div>
-  </div>
 
-  <button id="btn-pause" type="button" aria-label="一時停止">Ⅱ</button>
+    <button id="btn-pause" type="button" aria-label="一時停止">Ⅱ</button>
 
-  <div id="overlay" hidden>
-    <div class="panel">
-      <p id="overlay-title">一時停止中</p>
-      <p id="overlay-text"></p>
-      <button id="btn-resume" type="button">再開</button>
+    <div id="overlay" hidden>
+      <div class="panel">
+        <p id="overlay-title">一時停止中</p>
+        <p id="overlay-text"></p>
+        <button id="btn-resume" type="button">再開</button>
+      </div>
     </div>
-  </div>
 
-  <div id="rotate" hidden>
-    <div class="panel">
-      <p class="rotate-icon">⟳</p>
-      <p>端末を横向きにしてください</p>
-    </div>
+    <pre id="debug" hidden></pre>
   </div>
-
-  <pre id="debug" hidden></pre>
 
   <script type="module" src="src/main.js"></script>
 </body>

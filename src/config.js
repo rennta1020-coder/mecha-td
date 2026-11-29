@@ -12,8 +12,8 @@ export const BASE = {
 export const PLAYER = {
   width: 18,
   height: 22,
-  minX: 40, // 自機が動ける範囲（左端）
-  maxX: 170, // 自機が動ける範囲（右端）＝画面左側およそ3分の1
+  minX: 9, // 自機が動ける範囲（左端）＝画面の端から端まで
+  maxX: 471, // 自機が動ける範囲（右端）
   speed: 90, // 通常の横移動（ドット/秒）
   jumpVelocity: -250,
   jumpCut: 0.45, // ジャンプボタンを早く離したときの上昇の残り具合
@@ -32,8 +32,10 @@ export const PLAYER = {
 };
 
 export const AIM = {
+  // 機体の向いている側を基準にした砲口の可動範囲。照準が後ろにあれば機体が振り向く
   minDeg: -30, // 水平から下に30度まで
   maxDeg: 80, // 水平から上に80度まで
+  turnMargin: 3, // 振り向きのチラつき防止（ドット）
 };
 
 export const WEAPON = {
