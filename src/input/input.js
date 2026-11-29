@@ -1,0 +1,206 @@
+// 入力をデバイスに依存しない形（移動量・照準座標・ボタン）にまとめる。
+// ゲーム側は moveX / aim / jump / boost / pause だけを見ればよい。
+
+import { VIEW_W, VIEW_H } from '../config.js';
+
+const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
+const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
+const JUMP_KEYS = ['KeyW', 'Space', 'ArrowUp'];
+const BOOST_KEYS = ['ShiftLeft', 'ShiftRight'];
+const BLOCK_DEFAULT = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...JUMP_KEYS, 'ArrowDown']);
+
+export class Input {
+  constructor({ canvas, touchUi, pad, jumpBtn, boostBtn }) {
+    this.canvas = canvas;
+    this.touchUi = touchUi;
+    this.pad = pad;
+    this.jumpBtn = jumpBtn;
+    this.boostBtn = boostBtn;
+
+    this.keys = new Set();
+    this.padDir = 0;
+    this.padPointer = null;
+    this.aimPointer = null;
+    this.jumpPointer = null;
+    this.boostPointer = null;
+
+    this.aim = { x: 260, y: 150 }; // ゲーム座標
+    this.aimActive = false; // 照準を一度でも操作したか
+    this.jumpQueued = false;
+    this.pauseQueued = false;
+    this.touchMode = false;
+    this.lastPointerType = 'none';
+    this.enabled = true;
+
+    this.#bindKeyboard();
+    this.#bindPointer();
+    this.#bindTouchUi();
+
+    const forceTouch = new URLSearchParams(location.search).get('touch') === '1';
+    if (forceTouch || matchMedia('(pointer: coarse)').matches) this.setTouchMode(true);
+  }
+
+  // ---------- ゲーム側から読む値 ----------
+  get moveX() {
+    const left = LEFT_KEYS.some((k) => this.keys.has(k));
+    const right = RIGHT_KEYS.some((k) => this.keys.has(k));
+    let key = 0;
+    if (left && !right) key = -1;
+    if (right && !left) key = 1;
+    return this.padDir !== 0 ? this.padDir : key;
+  }
+  get jumpHeld() {
+    return JUMP_KEYS.some((k) => this.keys.has(k)) || this.jumpPointer !== null;
+  }
+  get boostHeld() {
+    return BOOST_KEYS.some((k) => this.keys.has(k)) || this.boostPointer !== null;
+  }
+  consumeJump() {
+    const j = this.jumpQueued;
+    this.jumpQueued = false;
+    return j;
+  }
+  consumePause() {
+    const p = this.pauseQueued;
+    this.pauseQueued = false;
+    return p;
+  }
+
+  /** 押しっぱなしの状態とタッチの追跡をすべて解除する（ポーズ・フォーカス喪失時） */
+  reset() {
+    this.keys.clear();
+    this.padDir = 0;
+    this.padPointer = this.aimPointer = this.jumpPointer = this.boostPointer = null;
+    this.jumpQueued = false;
+    this.pad.dataset.dir = '0';
+    this.jumpBtn.classList.remove('on');
+    this.boostBtn.classList.remove('on');
+  }
+
+  setTouchMode(on) {
+    this.touchMode = on;
+    this.touchUi.hidden = !on;
+  }
+
+  // ---------- 内部 ----------
+  #toGame(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    return {
+      x: ((clientX - r.left) / r.width) * VIEW_W,
+      y: ((clientY - r.top) / r.height) * VIEW_H,
+    };
+  }
+
+  #setAim(clientX, clientY) {
+    const p = this.#toGame(clientX, clientY);
+    // 画面外は最後の有効位置を使う（少しはみ出すのは許す）
+    if (p.x < -20 || p.x > VIEW_W + 20 || p.y < -20 || p.y > VIEW_H + 20) return;
+    this.aim.x = Math.max(0, Math.min(VIEW_W, p.x));
+    this.aim.y = Math.max(0, Math.min(VIEW_H, p.y));
+    this.aimActive = true;
+  }
+
+  #bindKeyboard() {
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        this.pauseQueued = true;
+        return;
+      }
+      if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
+      if (!this.enabled) return;
+      if (JUMP_KEYS.includes(e.code) && !e.repeat) this.jumpQueued = true;
+      this.keys.add(e.code);
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+  }
+
+  #bindPointer() {
+    // 照準：マウスはカーソル追従、タッチは操作部以外を触った指で指定
+    addEventListener('pointerdown', (e) => {
+      this.lastPointerType = e.pointerType;
+      if (e.pointerType === 'touch' && !this.touchMode) this.setTouchMode(true);
+      if (!this.enabled) return;
+      if (e.target.closest('#touch-ui, #btn-pause, #overlay, #rotate')) return;
+      if (e.pointerType === 'mouse') {
+        this.#setAim(e.clientX, e.clientY);
+        return;
+      }
+      if (this.aimPointer === null) {
+        this.aimPointer = e.pointerId;
+        this.#setAim(e.clientX, e.clientY);
+      }
+    });
+    addEventListener('pointermove', (e) => {
+      if (!this.enabled) return;
+      if (e.pointerType === 'mouse' && e.target.closest('#touch-ui, #btn-pause, #overlay') === null) {
+        this.#setAim(e.clientX, e.clientY);
+      } else if (e.pointerId === this.aimPointer) {
+        this.#setAim(e.clientX, e.clientY);
+      }
+    });
+    const release = (e) => {
+      if (e.pointerId === this.aimPointer) this.aimPointer = null; // 指を離しても照準位置は維持
+    };
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+
+    // ブラウザ既定の動作（右クリックメニュー、iOSのピンチ等）を止める
+    addEventListener('contextmenu', (e) => e.preventDefault());
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) {
+      addEventListener(t, (e) => e.preventDefault());
+    }
+    addEventListener('dblclick', (e) => e.preventDefault());
+  }
+
+  #bindTouchUi() {
+    // 左右パッド：指の位置で方向を決め、滑らせても追従する
+    const updatePad = (e) => {
+      const r = this.pad.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dead = r.width * 0.12;
+      this.padDir = dx < -dead ? -1 : dx > dead ? 1 : 0;
+      this.pad.dataset.dir = String(this.padDir);
+    };
+    this.pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!this.enabled) return;
+      this.padPointer = e.pointerId;
+      this.pad.setPointerCapture?.(e.pointerId);
+      updatePad(e);
+    });
+    this.pad.addEventListener('pointermove', (e) => {
+      if (e.pointerId === this.padPointer) updatePad(e);
+    });
+    const padUp = (e) => {
+      if (e.pointerId !== this.padPointer) return;
+      this.padPointer = null;
+      this.padDir = 0;
+      this.pad.dataset.dir = '0';
+    };
+    this.pad.addEventListener('pointerup', padUp);
+    this.pad.addEventListener('pointercancel', padUp);
+    this.pad.addEventListener('lostpointercapture', padUp);
+
+    // ボタン：押している間だけ有効
+    const holdButton = (btn, field, onPress) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (!this.enabled) return;
+        this[field] = e.pointerId;
+        btn.setPointerCapture?.(e.pointerId);
+        btn.classList.add('on');
+        onPress?.();
+      });
+      const up = (e) => {
+        if (e.pointerId !== this[field]) return;
+        this[field] = null;
+        btn.classList.remove('on');
+      };
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('lostpointercapture', up);
+    };
+    holdButton(this.jumpBtn, 'jumpPointer', () => (this.jumpQueued = true));
+    holdButton(this.boostBtn, 'boostPointer');
+  }
+}
