@@ -19,6 +19,8 @@ export class Player {
     this.fireTimer = 0;
     this.shotCount = 0;
     this.subTimer = 1.5; // 副武器（battle 側が使う）
+    this.skillTimer = 3; // 固有スキルの再使用までの残り（battle 側が使う）
+    this.dashTime = 0; // ダッシュ中の残り時間
     this.aimDeg = 20; // 砲口の角度（向いている側を基準に、上が正）
     this.facing = 1; // 1 = 右向き、-1 = 左向き
     this.hp = lo.maxHp;
@@ -138,12 +140,17 @@ export class Player {
 
     // 横移動（ブーストの速さも脚の速さに比例）
     const speedRatio = lo.speed / PLAYER.speed;
-    if (this.boosting && !this.onGround) this.vx = move * b.airSpeed * speedRatio;
+    if (this.dashTime > 0) {
+      this.dashTime -= dt;
+      this.vx = this.facing * 380;
+      this.vy = 0;
+    } else if (this.boosting && !this.onGround) this.vx = move * b.airSpeed * speedRatio;
     else if (this.boosting) this.vx = move * lo.speed * b.groundSpeedMul;
     else this.vx = move * lo.speed;
 
     // 縦移動
-    if (this.boosting && !this.onGround) this.vy += (b.airLift - this.vy) * Math.min(1, dt * 8);
+    if (this.dashTime > 0) this.vy = 0;
+    else if (this.boosting && !this.onGround) this.vy += (b.airLift - this.vy) * Math.min(1, dt * 8);
     else this.vy = Math.min(PLAYER.maxFall, this.vy + PLAYER.gravity * dt);
 
     this.x = Math.max(PLAYER.minX, Math.min(PLAYER.maxX, this.x + this.vx * dt));
@@ -194,7 +201,7 @@ export class Player {
     if (this.dead) return;
     if (this.invuln > 0 && Math.floor(t * 20) % 2 === 0) return; // 無敵中は点滅
     const look = this.lo.look;
-    const key = `player_${look.legs}`;
+    const key = `player_${this.lo.frame}_${look.legs}`;
     const s = this.hurtFlash > 0 ? sprites[`${key}Flash`] : sprites[key];
     const bob = this.onGround && this.vx !== 0 ? Math.round(Math.sin(t * 18)) : 0;
     const top = Math.round(this.y - s.height) + bob;
@@ -227,6 +234,20 @@ export class Player {
     }
 
     ctx.drawImage(s, left, top);
+
+    // 機体ごとの装備：重装型は肩の装甲、砲撃型は背中の砲身
+    if (this.lo.frame === 'heavy') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left + 11, top + 5, 6, 5);
+      ctx.fillStyle = '#4f9150';
+      ctx.fillRect(left + 12, top + 6, 4, 3);
+    } else if (this.lo.frame === 'artillery') {
+      ctx.fillStyle = '#151a26';
+      ctx.fillRect(left - 1, top - 3, 4, 13);
+      ctx.fillRect(left - 1, top - 4, 12, 3);
+      ctx.fillStyle = '#c8b0ff';
+      ctx.fillRect(left, top - 3, 10, 1);
+    }
 
     // 肩の副武器
     if (look.sub === 'missile') {

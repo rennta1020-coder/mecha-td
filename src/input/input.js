@@ -10,7 +10,7 @@ const BOOST_KEYS = ['ShiftLeft', 'ShiftRight'];
 const BLOCK_DEFAULT = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...JUMP_KEYS, 'ArrowDown']);
 
 export class Input {
-  constructor({ canvas, touchUi, pad, jumpBtn, boostBtn, toLocal }) {
+  constructor({ canvas, touchUi, pad, jumpBtn, boostBtn, skillBtn, toLocal }) {
     this.canvas = canvas;
     // 画面上の座標（clientX/Y）→ ゲームの入れ物 #app 内の座標。回転表示のときに補正が入る
     this.toLocal = toLocal ?? ((x, y) => ({ x, y }));
@@ -18,6 +18,8 @@ export class Input {
     this.pad = pad;
     this.jumpBtn = jumpBtn;
     this.boostBtn = boostBtn;
+    this.skillBtn = skillBtn;
+    this.skillQueued = false;
 
     this.keys = new Set();
     this.padDir = 0;
@@ -63,6 +65,11 @@ export class Input {
     this.jumpQueued = false;
     return j;
   }
+  consumeSkill() {
+    const k = this.skillQueued;
+    this.skillQueued = false;
+    return k;
+  }
   consumeDebug() {
     return this.debugQueue.splice(0);
   }
@@ -78,6 +85,9 @@ export class Input {
     this.padDir = 0;
     this.padPointer = this.aimPointer = this.jumpPointer = this.boostPointer = null;
     this.jumpQueued = false;
+    this.skillQueued = false;
+    this.skillPointer = null;
+    this.skillBtn?.classList.remove('on');
     this.pad.dataset.dir = '0';
     this.jumpBtn.classList.remove('on');
     this.boostBtn.classList.remove('on');
@@ -119,12 +129,14 @@ export class Input {
 
   #bindKeyboard() {
     addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input, select, textarea')) return; // 入力欄での文字入力はゲーム操作にしない
       if (e.code === 'Escape') {
         this.pauseQueued = true;
         return;
       }
       if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
-      if (['KeyN', 'KeyK', 'KeyE'].includes(e.code) && !e.repeat) this.debugQueue.push(e.code);
+      if (['KeyN', 'KeyK', 'KeyM'].includes(e.code) && !e.repeat) this.debugQueue.push(e.code);
+      if (e.code === 'KeyQ' && !e.repeat && this.enabled) this.skillQueued = true;
       if (!this.enabled) return;
       if (JUMP_KEYS.includes(e.code) && !e.repeat) this.jumpQueued = true;
       this.keys.add(e.code);
@@ -140,6 +152,7 @@ export class Input {
       if (!this.enabled) return;
       if (e.target.closest('#touch-ui, #btn-pause, #prep-ui, #overlay, .screen, #toast')) return;
       if (e.pointerType === 'mouse') {
+        if (e.button === 2) this.skillQueued = true; // 右クリックでスキル
         this.#setAim(e.clientX, e.clientY);
         return;
       }
@@ -220,5 +233,6 @@ export class Input {
     };
     holdButton(this.jumpBtn, 'jumpPointer', () => (this.jumpQueued = true));
     holdButton(this.boostBtn, 'boostPointer');
+    if (this.skillBtn) holdButton(this.skillBtn, 'skillPointer', () => (this.skillQueued = true));
   }
 }

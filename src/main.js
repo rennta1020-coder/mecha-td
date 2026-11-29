@@ -7,14 +7,15 @@ import { Battle } from './game/battle.js';
 import { STAGE1 } from './data/stage1.js';
 import { ENEMY_NAMES } from './game/enemies.js';
 import { TURRET } from './config.js';
-import { loadSave, writeSave, addItems } from './save.js';
+import { loadSave, writeSave, addItems, refreshShop } from './save.js';
 import { computeLoadout } from './game/loadout.js';
 import { createGarage } from './ui/garage.js';
 import { describeItem, RARITIES } from './data/parts.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const DEBUG = params.get('debug') === '1';
+// ?debug=1 または #debug でデバッグ表示（Artifact ではクエリが使えないので # でも可）
+const DEBUG = params.get('debug') === '1' || location.hash === '#debug';
 
 // 画面：480x270 の下書き用キャンバスに描き、整数倍で表示用キャンバスへ拡大する
 const screen = $('screen');
@@ -63,6 +64,7 @@ const input = new Input({
   pad: $('pad'),
   jumpBtn: $('btn-jump'),
   boostBtn: $('btn-boost'),
+  skillBtn: $('btn-skill'),
   toLocal,
 });
 input.onTouchModeChange = resize;
@@ -77,7 +79,7 @@ const inBattle = () => !RANGE_MODE && (scene.state === 'prep' || scene.state ===
 // ---------- セーブとガレージ ----------
 const save = loadSave();
 const persist = () => writeSave(save);
-const garage = createGarage($('garage'), save, persist);
+const garage = createGarage($('garage'), save, persist, { debug: DEBUG });
 
 function openGarage() {
   $('start').hidden = true;
@@ -91,7 +93,7 @@ function closeGarage() {
 }
 
 function newBattle() {
-  scene = new Battle(sprites, STAGE1, onBattleEvent, computeLoadout(save.items, save.equipped));
+  scene = new Battle(sprites, STAGE1, onBattleEvent, computeLoadout(save.items, save.equipped, save.frame));
 }
 
 /** 画面上部に短い通知を出す */
@@ -112,7 +114,7 @@ function onBattleEvent(type, info) {
     toast([b, ' を回収'], d.rarity.color);
     return;
   }
-  if (type === 'boss') return;
+  if (type === 'boss' || type === 'skill') return;
   $('prep-ui').hidden = type !== 'prep';
   if (type === 'prep') {
     selectedSlot = null;
@@ -134,8 +136,12 @@ function keepLoot(r) {
   const kept = r.won ? r.loot : [...r.loot].sort((a, b) => order(b) - order(a) || b.ilvl - a.ilvl).slice(0, 2);
   r.kept = kept;
   addItems(save, kept);
+  save.credits += r.credits;
+  save.cores += r.cores;
   save.stats.runs++;
   if (r.won) save.stats.wins++;
+  save.stats.bestWave = Math.max(save.stats.bestWave, r.wave);
+  refreshShop(save); // 出撃するたびにショップの品ぞろえが入れ替わる
   persist();
 }
 
@@ -153,7 +159,9 @@ function showResult(r) {
     ['自機の撃破された回数', `${r.deaths}`],
     ['命中率', `${Math.round(r.accuracy * 100)}%`],
     ['時間', `${min}:${sec}`],
+    ['クレジット', `+${r.credits}${r.won ? '' : '（半分）'}`],
   ];
+  if (r.cores) rows.push(['コア結晶', `+${r.cores}`]);
   const table = $('result-stats');
   table.replaceChildren(
     ...rows.map(([k, v]) => {
@@ -276,7 +284,7 @@ $('start-hint').textContent = input.touchMode
   : 'A / D で移動、マウスで照準、Space でジャンプ、Shift でブースト。射撃は自動です。';
 
 if (RANGE_MODE) {
-  scene = new TestRange(sprites, computeLoadout(save.items, save.equipped));
+  scene = new TestRange(sprites, computeLoadout(save.items, save.equipped, save.frame));
   $('start').hidden = true;
   $('btn-pause').hidden = false;
 } else {
@@ -337,6 +345,12 @@ function frame(now) {
   }
 
   scene.draw(ctx, input, DEBUG);
+  if (scene.lo?.skill) {
+    const ready = Math.max(0, Math.min(1, 1 - scene.player.skillTimer / scene.lo.skill.cooldown));
+    const btn = $('btn-skill');
+    btn.style.setProperty('--ready', ready.toFixed(2));
+    btn.classList.toggle('ready', ready >= 1);
+  }
   screenCtx.drawImage(buffer, 0, 0, screen.width, screen.height);
 
   frames++;
@@ -361,7 +375,7 @@ function debugKey(key) {
     }
   }
   if (key === 'KeyK' && inBattle()) scene.baseHp = 0;
-  if (key === 'KeyE' && inBattle()) { scene.energy += 100; renderPrep(); }
+  if (key === 'KeyM' && inBattle()) { scene.energy += 100; renderPrep(); }
 }
 
 function renderDebug() {
@@ -373,7 +387,7 @@ function renderDebug() {
     `aim ${input.aim.x.toFixed(0)},${input.aim.y.toFixed(0)}  deg ${p.aimDeg.toFixed(0)}`,
     `player ${p.x.toFixed(0)},${p.y.toFixed(0)}  ground ${p.onGround}  energy ${p.boostEnergy.toFixed(0)}`,
     `state ${scene.state ?? 'range'}  enemies ${scene.enemies?.length ?? '-'}  bullets ${scene.bullets.length}  shots ${scene.enemyShots?.length ?? '-'}`,
-    RANGE_MODE ? '' : 'keys: N = wave clear / K = base destroy / E = +100 energy',
+    RANGE_MODE ? '' : 'keys: N = wave clear / K = base destroy / M = +100 energy',
   ].join('\n');
 }
 

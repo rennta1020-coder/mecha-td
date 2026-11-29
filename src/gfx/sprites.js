@@ -1,5 +1,6 @@
 // ドット絵の定義。1文字＝1ドット、'.' は透明。敵は左向き（左へ進む）で描く。
 import { makeSprite, makeSilhouette, makeCanvasSprite } from './pixel.js';
+import { FRAMES } from '../data/frames.js';
 
 // 共通パレット（味方は青系、敵は赤・橙系）
 export const PALETTE = {
@@ -264,13 +265,18 @@ function drawBoss(ctx, legPhase) {
 
 export function loadSprites() {
   const s = {};
-  const add = (name, rows) => {
-    s[name] = makeSprite(name, rows, PALETTE);
+  const add = (name, rows, palette = PALETTE) => {
+    s[name] = makeSprite(name, rows, palette);
     s[`${name}Flash`] = makeSilhouette(name, s[name]);
   };
-  for (const [look, legs] of Object.entries(PLAYER_LEGS)) add(`player_${look}`, [...PLAYER_BODY, ...legs]);
-  s.player = s.player_std;
-  s.playerFlash = s.player_stdFlash;
+  // 自機：機体の色 × 脚の形
+  for (const [fk, frame] of Object.entries(FRAMES)) {
+    for (const [look, legs] of Object.entries(PLAYER_LEGS)) {
+      add(`player_${fk}_${look}`, [...PLAYER_BODY, ...legs], { ...PALETTE, ...frame.palette });
+    }
+  }
+  s.player = s.player_std_std;
+  s.playerFlash = s.player_std_stdFlash;
   add('scout', SCOUT_ROWS);
   add('walker', [...WALKER_BODY, ...LEGS_A]);
   add('walkerB', [...WALKER_BODY, ...LEGS_B]);

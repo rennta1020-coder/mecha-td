@@ -28,6 +28,9 @@ export class Battle {
     this.pickups = []; // 落ちているパーツ
     this.loot = []; // この出撃で回収したパーツ
     this.barrier = null; // { hp, max, delay, flash }
+    this.credits = 0; // この出撃で得たクレジット
+    this.cores = 0; // この出撃で得たコア結晶
+    this.beams = []; // チャージ砲の光線（見た目）
     this.bullets = []; // 味方の弾（自機・タレット）
     this.enemyShots = []; // 敵の弾（ミサイル・砲弾・爆弾など）
     this.enemies = [];
@@ -148,6 +151,7 @@ export class Battle {
   /** @param opts.ranged 遠くからの攻撃（バリアで防げる） */
   damageBase(dmg, x, y, opts = {}) {
     if (!this.playing) return;
+    dmg *= this.lo.baseDamageMul;
     if (opts.ranged && this.#absorbByBarrier(dmg, x, y)) return;
     this.baseHp = Math.max(0, this.baseHp - dmg);
     this.baseFlash = 0.15;
@@ -249,6 +253,7 @@ export class Battle {
       playing && inRange(p.range),
     );
     this.#updateSubWeapon(dt, input, playing && p.alive && inRange(260));
+    this.#updateSkill(dt, input, playing);
     this.#updateBarrier(dt);
 
     for (const t of this.turrets) t?.update(dt, this);
@@ -260,6 +265,8 @@ export class Battle {
       if (e.dead && !e.noReward) {
         this.stats.kills++;
         this.energy += Math.round(e.d.energy * this.lo.energyGain);
+        this.credits += Math.round(e.d.energy * 2 * this.lo.creditGain);
+        if (e.type === 'boss') this.cores++;
         if (this.lo.uniques.has('shieldOnKill')) p.addShield(8);
         this.#rollDrop(e);
         this.fx.explode(e.x, e.y);
@@ -335,6 +342,72 @@ export class Battle {
         kind: 'grenade', x: ox, y: oy, gravity: g, vx: (tx - ox) / time, vy: (ty - oy - 0.5 * g * time * time) / time,
         damage: sub.damage, attr: sub.attr, splash: sub.splash, life: 3, fromPlayer: true,
       });
+    }
+  }
+
+  // ---------- 固有スキル ----------
+  get skillReady() {
+    return this.player.skillTimer <= 0;
+  }
+
+  #updateSkill(dt, input, playing) {
+    const p = this.player;
+    p.skillTimer = Math.max(0, p.skillTimer - dt);
+    const want = input.consumeSkill?.();
+    if (want && playing && p.alive && p.skillTimer <= 0) this.#useSkill(input);
+    // ダッシュ中：触れた敵にダメージ
+    if (p.dashTime > 0) {
+      for (const e of this.enemies) {
+        if (e.dead || p.dashHit.has(e) || !overlap(e.box, p.box)) continue;
+        p.dashHit.add(e);
+        e.hit(60 * this.lo.dmgMul, { vx: 0, vy: 1 });
+        this.fx.spark(e.x, e.y, 8, '#a8f0ff');
+      }
+    }
+    for (const b of this.beams) b.life -= dt;
+    this.beams = this.beams.filter((b) => b.life > 0);
+  }
+
+  #useSkill(input) {
+    const p = this.player;
+    const sk = this.lo.skill;
+    p.skillTimer = sk.cooldown;
+    this.onEvent('skill', { name: sk.name });
+    if (sk.key === 'repair') {
+      this.healBase(20);
+      p.addShield(9999);
+      this.fx.spark(BASE.width / 2, GROUND_Y - 40, 20, '#3ddc84', 120);
+    } else if (sk.key === 'dash') {
+      p.dashTime = 0.42;
+      p.invuln = Math.max(p.invuln, 0.5);
+      p.dashHit = new Set();
+    } else if (sk.key === 'salvo') {
+      const targets = this.enemies.filter((e) => e.x < VIEW_W);
+      for (let i = 0; i < 10; i++) {
+        this.fireFriendly({
+          kind: 'missile', x: p.x, y: p.y - 22, vx: (Math.random() - 0.5) * 120, vy: -120 - Math.random() * 60, speed: 190,
+          target: targets[i % Math.max(1, targets.length)] ?? null, damage: 35, attr: 'blast', splash: 14, life: 3.5, fromPlayer: true,
+        });
+      }
+    } else if (sk.key === 'beam') {
+      const m = p.muzzle;
+      const d = p.aimDir;
+      const x1 = m.x + d.x * 520;
+      const y1 = m.y + d.y * 520;
+      for (const e of this.enemies) {
+        const r = e.box;
+        // 太さ8ドットの光線：敵の箱を広げて線分と交差するか調べる
+        if (segmentHitsRect(m.x, m.y, x1, y1, r.x - 4, r.y - 4, r.w + 8, r.h + 8)) {
+          e.hit(this.#playerCalc({ damage: 200, attr: 'energy' }, e), { vx: d.x, vy: 1 });
+          this.fx.spark(e.x, e.y, 10, '#c8b0ff', 120);
+        }
+      }
+      // 砲弾やミサイルも消し飛ばす
+      for (const s of this.enemyShots) {
+        if (s.kind !== 'bullet' && segmentHitsRect(m.x, m.y, x1, y1, s.x - 5, s.y - 5, 10, 10)) s.life = 0;
+      }
+      this.beams.push({ x0: m.x, y0: m.y, x1, y1, life: 0.3 });
+      this.fx.shake(3, 0.25);
     }
   }
 
@@ -536,7 +609,12 @@ export class Battle {
   }
 
   result() {
+    const won = this.state === 'won';
+    // 勝てばクリア報酬つき、負けたらクレジットは半分
+    const credits = won ? this.credits + 300 + this.totalWaves * 20 : Math.floor(this.credits / 2);
     return {
+      credits,
+      cores: this.cores + (won ? 1 : 0),
       won: this.state === 'won',
       wave: Math.max(1, this.waveIndex + 1),
       total: this.totalWaves,
@@ -577,6 +655,18 @@ export class Battle {
     for (const e of this.enemies) if (e.air) e.draw(ctx, this.sprites);
 
     for (const b of this.bullets) drawFriendly(ctx, b, this.t);
+    for (const bm of this.beams) {
+      const w = Math.max(1, Math.round(bm.life * 26));
+      const len = Math.hypot(bm.x1 - bm.x0, bm.y1 - bm.y0);
+      ctx.save();
+      ctx.translate(bm.x0, bm.y0);
+      ctx.rotate(Math.atan2(bm.y1 - bm.y0, bm.x1 - bm.x0));
+      ctx.fillStyle = '#c8b0ff';
+      ctx.fillRect(0, -w / 2 - 1, len, w + 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, -w / 4, len, Math.max(1, w / 2));
+      ctx.restore();
+    }
     for (const pk of this.pickups) {
       const x = Math.round(pk.x);
       const y = Math.round(pk.y);
@@ -639,6 +729,11 @@ export class Battle {
 
     drawText(ctx, `KILLS ${this.stats.kills}`, 420, 6, { align: 'right' });
     if (this.loot.length) drawText(ctx, `PARTS ${this.loot.length}`, 420, 14, { align: 'right', color: '#5aa8ff' });
+    // 固有スキルの溜まり具合
+    const sk = this.lo.skill;
+    const ready = this.player.skillTimer <= 0;
+    drawText(ctx, ready ? 'SKILL READY' : 'SKILL', 420, 22, { align: 'right', color: ready ? '#ffd44d' : '#9cc8ff' });
+    if (!ready) bar(372, 30, 48, 1 - this.player.skillTimer / sk.cooldown, '#9cc8ff');
     if (this.barrier) {
       drawText(ctx, 'SHLD', 36, 24, { color: '#7fe8ff' });
       bar(55, 24, 50, this.barrier.hp / this.barrier.max, '#7fe8ff');

@@ -26,6 +26,7 @@
         <span class="pad-arrow">▶</span>
       </div>
       <div id="action-buttons">
+        <button id="btn-skill" class="action" type="button">SKILL</button>
         <button id="btn-boost" class="action" type="button">BOOST</button>
         <button id="btn-jump" class="action" type="button">JUMP</button>
       </div>
@@ -86,21 +87,15 @@
     <div id="garage" class="screen" hidden>
       <div class="garage">
         <div class="garage-top">
-          <p class="garage-title">ガレージ</p>
-          <div id="garage-summary"></div>
+          <p class="garage-title" id="garage-title">ガレージ</p>
+          <div id="wallet"></div>
           <div class="btn-row">
             <button id="btn-garage-back" class="secondary" type="button">戻る</button>
             <button id="btn-garage-sortie" class="primary" type="button">出撃</button>
           </div>
         </div>
-        <p id="garage-warn"></p>
-        <div class="garage-body">
-          <div id="equip-list"></div>
-          <div class="inv">
-            <p id="inv-title"></p>
-            <div id="inv-list"></div>
-          </div>
-        </div>
+        <div id="garage-tabs" role="tablist"></div>
+        <div id="garage-content"></div>
       </div>
     </div>
 
