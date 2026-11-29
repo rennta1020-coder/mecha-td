@@ -181,7 +181,7 @@ const TANK_ROWS = [
   '..........KKRRRRRRRRRRRRRK......',
   '.........KRRrrrrRRRRRRRRRRK.....',
   '........KRRWWRRRRRRRRRRRRMMK....',
-  '........KRRWWRRRRRRRRRRRRRMK....',
+  '........KRRWWRRRRRRgggRRRRMK....',
   '......KKKKKKKKKKKKKKKKKKKKKKKK..',
   '.....KMMMMMMMMMMMMMMMMMMMMMMMMK.',
   '....KGGGGGGGGGGGGGGGGGGGGGGGGGGK',
@@ -195,9 +195,9 @@ const FIGHTER_ROWS = [
   '..............KK......',
   '.............KrK......',
   '...KKKKKKKKKKKrRKKK...',
-  '.KKWWrrRRRRRRRRRRRMKKK',
-  'KRRRRRRRRRRRRRRRRRRRMK',
-  '.KKMMMMMMMMMMMMMMMMKKK',
+  '.KKCCrrRRRRRRRRRRRMKOW',
+  'KRRRRRRRRRgggRRRRRRRMK',
+  '.KKMMMMMMMMMMMMMMMMKOW',
   '...KKKKKKKKKKKKMRK....',
   '..............KK......',
 ];
@@ -205,10 +205,10 @@ const FIGHTER_ROWS = [
 const BOMBER_ROWS = [
   '.........KKKKKKKKKKKK.........',
   '.......KKrrrrRRRRRRRRKK.......',
-  '....KKKRRWWRRRRRRRRRRRRKKKK...',
-  '..KKRRRRWWRRRRRRRRRRRRRRRRMMK.',
-  '.KRRRRRRRRRRRRRRRRRRRRRRRRRMMK',
-  'KRRRRRRRRRRRRRRRRRRRRRRRRRRMMK',
+  '....KKKRRCCCRRRRRRRRRRRRKKKK..',
+  '..KKRRRRCCRRRRRRRRRRRRRRRRMMKO',
+  '.KRRRRRRRRRRRKRRRRRRKRRRRRRMMK',
+  'KRRRRgRRRRRRRKRRRRRRKRRRRRRMMK',
   '.KMMMMMMMMMMMMMMMMMMMMMMMMMMK.',
   '..KKKKKKKKKKKKKKKKKKKKKKKKKK..',
   '.......KGGK.......KGGK........',
@@ -223,7 +223,7 @@ const TRANSPORT_ROWS = [
   '...KWWRRRRRRRRRRRRRRRRRRRRRRRMK.',
   '..KWWRRRRRRRRRRRRRRRRRRRRRRRRMK.',
   '..KRRRRKKKKKKKKKKKKKKKKRRRRRRMK.',
-  '..KRRRRKggggggggggggggKRRRRRRMMK',
+  '..KRRRRKgWgWgWgWgWgWggKRRRRRRMMK',
   '..KMMMMKKKKKKKKKKKKKKKKMMMMMMMMK',
   '...KKKKKKKKKKKKKKKKKKKKKKKKKKKK.',
 ];
@@ -254,37 +254,69 @@ function drawBoss(ctx, legPhase) {
     ctx.fillStyle = c;
     ctx.fillRect(x, y, w, h);
   };
-  const { K, R, r, M, G, g, W } = PALETTE;
-  // 脚（4本）
+  const { K, R, r, M, G, g, W, Y, O } = PALETTE;
+  // 脚（4本）：ピストンの関節と、かぎ爪の足
   [8, 22, 40, 54].forEach((lx, i) => {
     const up = (i + legPhase) % 2 === 0 ? 0 : 2;
     px(K, lx - 1, 26, 6, 10 - up);
     px(G, lx, 27, 4, 8 - up);
+    px(g, lx, 27, 1, 8 - up);
+    px(K, lx - 1, 30 - up, 6, 1); // 関節の継ぎ目
     px(K, lx - 3, 35 - up, 10, 11 + up);
     px(M, lx - 2, 36 - up, 8, 9 + up);
     px(R, lx - 2, 36 - up, 8, 2);
+    px(r, lx - 2, 36 - up, 2, 2);
+    px(G, lx - 1, 40 - up, 6, 1);
     px(K, lx - 4, 44, 12, 2);
+    px(G, lx - 4, 44, 2, 1); // かぎ爪
+    px(G, lx + 6, 44, 2, 1);
   });
-  // 胴体
+  // 胴体：上から明→中→暗の3段に、装甲板の継ぎ目とリベット
   px(K, 4, 10, 58, 20);
   px(R, 5, 11, 56, 18);
   px(r, 5, 11, 56, 3);
+  px('#ffb08a', 6, 11, 30, 1);
   px(M, 5, 24, 56, 5);
-  for (let x = 10; x < 58; x += 8) px(K, x, 20, 1, 4);
-  // 正面のセンサー
-  px(K, 0, 14, 10, 10);
-  px(M, 1, 15, 8, 8);
-  px(W, 2, 17, 3, 3);
-  px(W, 5, 17, 2, 2);
-  // 背中の主砲
+  for (let x = 14; x < 58; x += 11) px(K, x, 14, 1, 10);
+  for (let x = 9; x < 60; x += 11) {
+    px(g, x, 15, 1, 1);
+    px(g, x, 22, 1, 1);
+  }
+  // 黄黒の警告帯
+  for (let x = 6; x < 60; x++) px((x >> 1) % 2 ? Y : K, x, 25, 1, 2);
+  // 排熱口：橙に光る
+  for (let i = 0; i < 3; i++) {
+    px(K, 36 + i * 6, 17, 4, 5);
+    px(O, 37 + i * 6, 18, 2, 3);
+  }
+  // 正面のセンサー：赤い目が光る
+  px(K, 0, 13, 11, 12);
+  px(M, 1, 14, 9, 10);
+  px(G, 1, 14, 9, 1);
+  px('#ff3b5c', 2, 16, 5, 5);
+  px(W, 3, 17, 2, 2);
+  px('#ff8aa0', 7, 17, 2, 3);
+  // 背中の主砲：段のついた砲身と砲口
   px(K, 20, 2, 26, 10);
   px(R, 21, 3, 24, 8);
   px(r, 21, 3, 24, 2);
+  px(M, 21, 9, 24, 2);
+  px(g, 40, 5, 3, 3);
   px(K, 2, 4, 20, 4);
   px(g, 3, 5, 18, 2);
-  // 迫撃砲
+  px(G, 3, 6, 18, 1);
+  px(K, 8, 4, 1, 4);
+  px(K, 14, 4, 1, 4);
+  px(K, 0, 3, 4, 6); // 砲口
+  px(G, 1, 4, 2, 4);
+  // 迫撃砲：金の帯
   px(K, 48, 0, 8, 11);
   px(G, 49, 1, 6, 9);
+  px(g, 49, 1, 1, 9);
+  px(Y, 49, 4, 6, 1);
+  // アンテナ
+  px(K, 30, 0, 1, 3);
+  px('#ff3b5c', 30, 0, 1, 1);
 }
 
 export function loadSprites() {

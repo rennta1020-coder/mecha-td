@@ -1,11 +1,12 @@
 // 戦闘シーン：ウェーブの進行、敵、弾、拠点HP、自機HP、支援タレット、勝敗
 import { VIEW_W, GROUND_Y, BASE, WAVE, PLAYER, TURRET, ENEMY, ATTR_MUL, DROP } from '../config.js';
-import { generateItem, describeItem } from '../data/parts.js';
+import { generateItem, describeItem, rarityIndex } from '../data/parts.js';
 import { Player } from './player.js';
 import { ENEMY_CLASSES, overlap } from './enemies.js';
 import { Turret } from './turrets.js';
 import { threatMods } from '../run/run.js';
 import { Effects, RARITY_GLOW, rainbow } from './effects.js';
+import { sound } from '../audio/sound.js';
 import { drawBackground, drawBase } from './stageArt.js';
 import { drawText } from '../gfx/font.js';
 
@@ -118,6 +119,7 @@ export class Battle {
     this.energy -= TURRET.types[type].cost;
     this.turrets[slot] = new Turret(type, slot);
     this.fx.spark(TURRET.slots[slot], GROUND_Y - 6, 8, '#9cc8ff');
+    sound.play('build');
     return true;
   }
 
@@ -169,17 +171,22 @@ export class Battle {
     if (type === 'boss') {
       this.boss = e;
       this.bossWarn = 3;
+      this.hazard = 3;
       this.onEvent('boss', {});
+      sound.play('bossWarn');
+      sound.music('boss');
     }
     return e;
   }
 
   fireEnemyShot(shot) {
+    sound.play('enemyShot');
     this.enemyShots.push({ gravity: 0, life: 6, homingLeft: shot.homing ?? 0, ...shot });
   }
 
   fireFriendly(b) {
     if (this.bullets.length >= MAX_BULLETS) return;
+    if (!b.fromPlayer) sound.play('turret');
     this.bullets.push({ life: 1.2, ...b });
   }
 
@@ -194,6 +201,7 @@ export class Battle {
     if (opts.ranged && this.#absorbByBarrier(dmg, x, y)) return;
     this.baseHp = Math.max(0, this.baseHp - dmg);
     this.baseFlash = 0.15;
+    sound.play('baseHit');
     this.fx.spark(x, y, 6, '#ffd44d');
     this.fx.shake(2, 0.15);
   }
@@ -218,6 +226,7 @@ export class Battle {
       this.empRings ??= [];
       this.empRings.push({ x, y, r: radius, life: 0.3 });
     } else this.fx.explode(x, y);
+    sound.play('explode');
     for (const e of this.enemies) {
       if (e.dead) continue;
       const dx = Math.max(Math.abs(e.x - x) - e.w / 2, 0);
@@ -236,18 +245,23 @@ export class Battle {
 
   damagePlayer(dmg) {
     const p = this.player;
+    const hpBefore = p.hp + p.shield;
     if (p.takeDamage(dmg * this.threat.damage)) {
+      sound.play('explode', { big: true });
+      this.hitStop = 0.12;
       this.stats.deaths++;
       this.fx.explode(p.x, p.y - 11);
       this.fx.explode(p.x + 4, p.y - 4);
       this.fx.shake(4, 0.35);
     } else if (p.alive && p.invuln <= 0) {
+      if (p.hp + p.shield < hpBefore) sound.play('hurt');
       this.fx.shake(2, 0.12);
     }
   }
 
   // ---------- 進行 ----------
   #enterPrep(time) {
+    if (this.waveIndex >= 0) this.banner('WAVE CLEAR', '#5ee08a');
     this.state = 'prep';
     this.timer = time;
     this.onEvent('prep', { next: this.waveIndex + 2, total: this.totalWaves, preview: this.preview() });
@@ -268,11 +282,20 @@ export class Battle {
     this.timer = 0;
     if (this.lo.uniques.has('energySurge')) this.energy += 15;
     this.onEvent('wave', { wave: this.waveIndex + 1, total: this.totalWaves });
+    this.banner('ENGAGE', '#ff8a5c');
+    sound.play('wave');
   }
 
   update(dt, input) {
     this.t += dt;
     if (this.state === 'ready') return;
+    // ヒットストップ：大きな撃破の瞬間だけ、ほんの少し時を止める（演出の粒は動かす）
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      this.fx.update(dt * 0.25);
+      return;
+    }
+    this.#updateBanners(dt);
     const playing = this.playing;
     if (playing) this.stats.time += dt;
     this.bossWarn = Math.max(0, this.bossWarn - dt);
@@ -299,6 +322,7 @@ export class Battle {
       (b) => {
         if (b.melee) this.#meleeSwing(b);
         else this.fireFriendly(b);
+        sound.play('shoot', { look: this.lo.main.look, r: this.lo.mainRarity });
         this.stats.shots++;
       },
       playing && (melee ? this.#meleeTargets().length > 0 : inRange(p.range)),
@@ -326,6 +350,7 @@ export class Battle {
         this.energy += Math.round(e.d.energy * this.lo.energyGain * (e.elite ? 2 : 1));
         this.credits += Math.round(e.d.energy * (this.opts.runMode ? 0.5 : 2) * this.lo.creditGain * eliteMul * this.threat.credits * (this.opts.creditMul ?? 1));
         if (e.type === 'boss') this.cores++;
+        sound.play(e.type === 'boss' || e.w > 25 ? 'explode' : 'kill', { big: e.type === 'boss' });
         if (this.lo.uniques.has('shieldOnKill')) p.addShield(8);
         if (this.lo.uniques.has('leech') && p.alive) p.hp = Math.min(this.lo.maxHp, p.hp + 3);
         if (this.lo.uniques.has('frenzy')) this.buffs.frenzy = 3;
@@ -333,6 +358,14 @@ export class Battle {
         this.fx.explode(e.x, e.y);
         if (e.w > 25) this.fx.explode(e.x + 8, e.y - 4);
         this.fx.shake(e.type === 'boss' ? 6 : 1, e.type === 'boss' ? 0.8 : 0.08);
+        if (e.type === 'boss') {
+          this.hitStop = 0.35;
+          this.screenFlash = 0.7;
+          this.banner('TARGET DESTROYED', '#ffd44d', 2.2);
+        } else if (e.elite) {
+          this.hitStop = 0.07;
+          this.fx.ring(e.x, e.y, 26, '#ffd44d', 0.35);
+        }
       }
     }
     if (this.boss?.dead) {
@@ -348,6 +381,9 @@ export class Battle {
     if (playing && this.baseHp <= 0) {
       this.#collectAllPickups();
       this.state = 'lost';
+      sound.play('lose');
+      this.hitStop = 0.25;
+      this.banner('BASE DESTROYED', '#ff5a4a', 3);
       this.fx.explode(BASE.width / 2, GROUND_Y - 40);
       this.fx.explode(BASE.width / 2, GROUND_Y - 15);
       this.fx.shake(4, 0.5);
@@ -356,6 +392,8 @@ export class Battle {
       if (this.waveIndex + 1 >= this.totalWaves) {
         this.#collectAllPickups();
         this.state = 'won';
+        sound.play('win');
+        this.banner('MISSION COMPLETE', '#ffd44d', 3);
         this.onEvent('won', this.result());
       } else {
         this.#enterPrep(WAVE.prep);
@@ -383,6 +421,7 @@ export class Battle {
     const p = this.player;
     const sub = this.lo.sub;
     if (sub.mode === 'drone') return; // ドローンは #updateDrones で常に動く
+    sound.play('sub', { look: sub.look });
     const ox = p.x - 2 * p.facing;
     const oy = p.y - 22;
     if (sub.mode === 'missile') {
@@ -425,6 +464,7 @@ export class Battle {
         if (dist < 300 && (!target || dist < target.dist)) target = { e, dist };
       }
       if (!target) continue;
+      sound.play('sub', { look: 'drone', gap: 0.15 });
       d.timer = sub?.cooldown ?? 0.5;
       const a = Math.atan2(target.e.y - d.y, target.e.x - d.x);
       this.fireFriendly({
@@ -449,7 +489,9 @@ export class Battle {
     const targets = this.#meleeTargets();
     for (const e of targets) {
       const crit = Math.random() < this.lo.crit + (this.buffs.focus > 0 ? 0.5 : 0);
+      const hp0 = e.hp;
       e.hit(this.#playerCalc({ ...b, crit }, e), { vx: p.facing, vy: 1 });
+      this.#damageNumber(e, hp0 - Math.max(0, e.hp), crit);
       this.stats.hits++;
       this.#onPlayerHit(e, { ...b, crit, main: true }, e.x, e.y);
       this.fx.rarityHit(e.x, e.y, this.lo.mainRarity, crit);
@@ -493,6 +535,7 @@ export class Battle {
     const p = this.player;
     const sk = this.lo.skill;
     p.skillTimer = sk.cooldown;
+    sound.play('skill');
     if (this.lo.uniques.has('subOnSkill')) p.subTimer = 0;
     this.onEvent('skill', { name: sk.name });
     if (sk.key === 'repair') {
@@ -641,6 +684,7 @@ export class Battle {
           pk.done = true;
           this.loot.push(pk.item);
           this.onEvent('loot', { item: pk.item });
+          sound.play('loot', { r: rarityIndex(pk.item.rarity) });
         }
       }
     }
@@ -662,6 +706,39 @@ export class Battle {
       const attr = ATTR_MUL[b.attr]?.[cls] ?? 1;
       return b.damage * mul * (b.armorPierce ? Math.max(1, attr) : attr); // パイルバンカーは相性の不利を受けない
     };
+  }
+
+  /** 画面中央に大きな文字を一瞬出す（WAVE CLEAR・ボス撃破など） */
+  banner(text, color, life = 1.4) {
+    this.banners = [{ text, color, life, max: life }];
+  }
+
+  #updateBanners(dt) {
+    for (const b of this.banners ?? []) b.life -= dt;
+    this.banners = (this.banners ?? []).filter((b) => b.life > 0);
+    for (const d of this.dmgNums ?? []) {
+      d.life -= dt;
+      d.y -= dt * 22;
+    }
+    this.dmgNums = (this.dmgNums ?? []).filter((d) => d.life > 0);
+    this.hazard = Math.max(0, (this.hazard ?? 0) - dt);
+    // 自機の再出撃：光の柱が降りてくる
+    const p = this.player;
+    if (p.alive && this.wasDead) {
+      this.beam = 0.5;
+      this.fx.ring(p.x, p.y - 12, 20, '#9cc8ff', 0.4);
+      for (let i = 0; i < 12; i++) this.fx.glow(p.x + (Math.random() - 0.5) * 10, p.y - Math.random() * 30, '#c8f8ff', { speed: 10, vy: -30, life: 0.5 });
+    }
+    this.wasDead = !p.alive;
+    this.beam = Math.max(0, (this.beam ?? 0) - dt);
+  }
+
+  /** ダメージの数字。クリティカルと大きな一撃だけ出す（数字だらけにならないように） */
+  #damageNumber(e, dmg, crit) {
+    if (dmg <= 0 || (!crit && dmg < 40)) return;
+    this.dmgNums ??= [];
+    if (this.dmgNums.length > 14) this.dmgNums.shift();
+    this.dmgNums.push({ x: e.x + (Math.random() - 0.5) * 8, y: e.y - e.h / 2 - 4, text: String(Math.round(dmg)), crit, life: 0.7 });
   }
 
   /** 自機の攻撃が当たったときの固有効果（凍結・即撃破・連鎖・クリティカル爆発） */
@@ -798,15 +875,19 @@ export class Battle {
         }
         if (b.fromPlayer && b.crit === undefined) b.crit = Math.random() < this.lo.crit + (this.buffs.focus > 0 ? 0.5 : 0);
         const calc = b.fromPlayer ? this.#playerCalc(b, e) : b.damage;
+        const hp0 = e.hp;
         const res = e.hit(calc, b);
+        if (b.fromPlayer && res !== 'blocked') this.#damageNumber(e, hp0 - Math.max(0, e.hp), b.crit);
         if (res === 'blocked') {
           b.life = 0;
           this.fx.spark(b.x, b.y, 3, '#7fe8ff');
+          if (b.fromPlayer) sound.play('shieldBlock');
           continue;
         }
         if (b.fromPlayer) this.stats.hits++;
         this.fx.spark(b.x, b.y, b.crit ? 6 : 3, b.crit ? '#ffd44d' : '#fff4d6');
         if (b.fromPlayer) {
+          sound.play('hit', { crit: b.crit });
           this.fx.rarityHit(b.x, b.y, b.rarity ?? 0, b.crit);
           this.#onPlayerHit(e, b, b.x, b.y);
         }
@@ -1007,6 +1088,22 @@ export class Battle {
     for (const s of this.enemyShots) drawShot(ctx, s, this.t);
     this.fx.draw(ctx, this.t);
 
+    // 再出撃の光の柱
+    if (this.beam > 0) {
+      const p = this.player;
+      ctx.globalAlpha = this.beam * 1.6;
+      ctx.fillStyle = '#c8f8ff';
+      const w = Math.round(4 + this.beam * 16);
+      ctx.fillRect(Math.round(p.x - w / 2), 0, w, Math.round(p.y));
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(p.x - 1), 0, 3, Math.round(p.y));
+      ctx.globalAlpha = 1;
+    }
+    for (const d of this.dmgNums ?? []) {
+      ctx.globalAlpha = Math.min(1, d.life * 3);
+      drawText(ctx, d.text, d.x, d.y, { align: 'center', color: d.crit ? '#ffd44d' : '#e8ecf5', size: d.crit && d.text.length < 4 ? 2 : 1 });
+    }
+    ctx.globalAlpha = 1;
     if (this.buffs.aegis > 0) drawBarrier(ctx, { hp: 1, max: 1, flash: 0 }, this.t, '#ffe14d');
     if (this.playing && this.player.alive) drawAim(ctx, this.player, input, this.t);
     if (this.screenFlash > 0) {
@@ -1073,8 +1170,53 @@ export class Battle {
       drawText(ctx, 'FORTRESS', 160, 24, { color: '#ff8a5c' });
       bar(196, 24, 150, b.hp / b.maxHp, b.enraged ? '#ff5a4a' : '#ff8a5c');
     }
+    // 拠点が危ない：画面の端が赤く脈打つ
+    const baseRatio = this.baseHp / this.baseMaxHp;
+    if (this.playing && baseRatio < 0.3) {
+      ctx.globalAlpha = (0.15 + 0.15 * Math.sin(this.t * 6)) * (1 - baseRatio / 0.3 + 0.4);
+      ctx.fillStyle = '#ff2a3a';
+      for (let i = 0; i < 6; i++) {
+        ctx.globalAlpha *= 0.75;
+        ctx.fillRect(0, i * 2, VIEW_W, 2);
+        ctx.fillRect(0, 268 - i * 2, VIEW_W, 2);
+        ctx.fillRect(i * 2, 0, 2, 270);
+        ctx.fillRect(VIEW_W - 2 - i * 2, 0, 2, 270);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // ボス接近：上下に黄黒の警告帯が流れる
+    if (this.hazard > 0) {
+      const a = Math.min(1, this.hazard * 2, (3 - this.hazard) * 4);
+      ctx.globalAlpha = a * 0.9;
+      for (const y of [52, 92]) {
+        ctx.fillStyle = '#151a26';
+        ctx.fillRect(0, y, VIEW_W, 8);
+        ctx.fillStyle = '#ffb21e';
+        const off = Math.floor(this.t * 40) % 16;
+        for (let x = -16; x < VIEW_W + 16; x += 16) {
+          for (let k = 0; k < 8; k++) ctx.fillRect(x + (y === 92 ? -off : off) + k, y + k, 6, 1);
+        }
+      }
+      ctx.globalAlpha = a * 0.18;
+      ctx.fillStyle = '#ff2a3a';
+      ctx.fillRect(0, 0, VIEW_W, 270);
+      ctx.globalAlpha = 1;
+    }
     if (this.bossWarn > 0 && Math.floor(this.bossWarn * 4) % 2 === 0) {
-      drawText(ctx, 'WARNING', 240, 70, { align: 'center', size: 3, color: '#ff5a4a' });
+      drawText(ctx, 'WARNING', 240, 68, { align: 'center', size: 3, color: '#ff5a4a' });
+    }
+    // 大きな文字の告知：横から滑り込んで、少し止まって消える
+    for (const b of this.banners ?? []) {
+      const k = 1 - b.life / b.max;
+      const slide = k < 0.15 ? (1 - k / 0.15) * 200 : 0;
+      ctx.globalAlpha = Math.min(1, b.life * 3);
+      ctx.fillStyle = '#0b0e17';
+      ctx.fillRect(0, 120, VIEW_W, 24);
+      ctx.fillStyle = b.color;
+      ctx.fillRect(0, 120, VIEW_W, 1);
+      ctx.fillRect(0, 143, VIEW_W, 1);
+      drawText(ctx, b.text, 240 - slide, 126, { align: 'center', size: 2, color: b.color });
+      ctx.globalAlpha = 1;
     }
 
     // ブースト（自機の頭上）

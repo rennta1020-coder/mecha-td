@@ -5,6 +5,7 @@ import { loadSprites } from './gfx/sprites.js';
 import { TestRange } from './game/testRange.js';
 import { Battle } from './game/battle.js';
 import { STAGE1 } from './data/stage1.js';
+import { sound } from './audio/sound.js';
 import { ENEMY_NAMES } from './game/enemies.js';
 import { TURRET } from './config.js';
 import { loadSave, writeSave, addItems, refreshShop } from './save.js';
@@ -98,6 +99,7 @@ function showScreen(id) {
   app.classList.add('menu');
   $('btn-pause').hidden = true;
   $('prep-ui').hidden = true;
+  sound.music('menu');
 }
 
 function newBattle() {
@@ -132,6 +134,7 @@ function onBattleEvent(type, info) {
   }
   if (type === 'won' || type === 'lost') {
     $('btn-pause').hidden = true;
+    sound.music(null);
     const runMode = !!scene.opts?.runMode;
     if (!runMode) keepLoot(info);
     // 爆発を少し見せてから次へ
@@ -228,6 +231,7 @@ function startScene() {
   $('prep-ui').hidden = true;
   input.reset();
   scene.start();
+  sound.music('battle');
 }
 
 /** ?stage=1 の固定ステージ */
@@ -610,9 +614,10 @@ function renderPrep() {
   items.push(button('閉じる', `残り EN ${scene.energy}`, () => { selectedSlot = null; renderPrep(); }));
   menu.replaceChildren(...items);
 }
-$('start-hint').textContent = input.touchMode
-  ? '左下で移動、画面タップで照準、右下でジャンプ・ブースト。射撃は自動です。'
-  : 'A / D で移動、マウスで照準、Space でジャンプ、Shift でブースト。射撃は自動です。';
+// タイトルの操作説明（スキルの使い方も）
+$('start-hint').innerHTML = input.touchMode
+  ? '左下のパッドで移動、画面タップで照準、射撃は自動。<br>JUMP でジャンプ、BOOST でブースト。<br><b>SKILL ボタンで機体の固有スキル</b>（使うと待ち時間。ボタンが黄色になったら再使用OK）'
+  : 'A / D で移動、マウスで照準、射撃は自動。Space でジャンプ、Shift でブースト。<br><b>Q キーまたは右クリックで機体の固有スキル</b>（使うと待ち時間。画面右上に SKILL READY と出たら再使用OK）';
 
 if (RANGE_MODE) {
   scene = new TestRange(sprites, computeLoadout(save.items, save.equipped, save.frame));
@@ -647,7 +652,52 @@ $('btn-resume').addEventListener('click', resume);
 addEventListener('blur', () => pause('ウィンドウから離れたため停止しました'));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause('バックグラウンドに移ったため停止しました');
+  sound.suspend(document.hidden);
 });
+
+// ---------- 音 ----------
+// iPhone は画面に触れた瞬間にしか音を出せないので、最初の操作で音を有効にする
+for (const ev of ['pointerdown', 'touchend', 'keydown', 'click']) addEventListener(ev, () => sound.unlock(), { capture: true, passive: true });
+// ボタンを押したときの小さな音
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('button');
+  if (btn && !btn.disabled) sound.play('ui');
+}, { capture: true });
+
+/** 効果音・BGM の音量つまみ（タイトルと一時停止の画面に置く） */
+function volumeControls() {
+  const box = document.createElement('div');
+  box.className = 'volume';
+  for (const [kind, label] of [['sfx', '効果音'], ['bgm', 'BGM']]) {
+    const row = document.createElement('label');
+    const name = document.createElement('span');
+    name.textContent = label;
+    const r = document.createElement('input');
+    r.type = 'range';
+    r.min = '0';
+    r.max = '10';
+    r.step = '1';
+    r.value = String(Math.round(sound.settings[kind] * 10));
+    r.dataset.kind = kind;
+    const val = document.createElement('b');
+    const show = () => (val.textContent = r.value === '0' ? 'OFF' : r.value);
+    show();
+    r.addEventListener('input', () => {
+      sound.unlock();
+      sound.setVolume(kind, Number(r.value) / 10);
+      show();
+      // ほかの画面のつまみもそろえる
+      for (const o of document.querySelectorAll(`.volume input[data-kind="${kind}"]`)) if (o !== r) { o.value = r.value; o.dispatchEvent(new Event('sync')); }
+      if (kind === 'sfx') sound.play('ui', { gap: 0.08 });
+    });
+    r.addEventListener('sync', show);
+    row.append(name, r, val);
+    box.append(row);
+  }
+  return box;
+}
+$('start').querySelector('.panel').append(volumeControls());
+$('overlay').querySelector('.panel').insertBefore(volumeControls(), $('btn-resume'));
 addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 100));
 // iOS は向きが変わった直後のサイズが確定しないことがあるため、少し後にも合わせ直す
@@ -739,3 +789,9 @@ window.__game = {
   enterNode,
   get run() { return save.run; },
 };
+
+// ---------- オフライン対応（ホーム画面に追加して遊べるように） ----------
+// GitHub Pages や手元のサーバーでだけ有効にする（Artifact などの埋め込み表示では使わない）
+if ('serviceWorker' in navigator && (location.hostname.endsWith('github.io') || location.hostname === 'localhost') && !params.has('nosw')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
