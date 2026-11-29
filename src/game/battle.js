@@ -653,6 +653,8 @@ export class Battle {
       }
       return;
     }
+    // エリートはときどきコア結晶を落とす
+    if (e.elite && Math.random() < DROP.eliteCore) this.pickups.push({ x: e.x + 6, y: e.y, vy: -110, core: true, t: 0, color: '#c27bff' });
     const chance = (DROP[cls] ?? 0.04) * (this.opts.dropMul ?? 1) * (this.lo.dropRate ?? 1) * (e.elite ? 6 : 1);
     if (Math.random() < chance) {
       this.#spawnPickup(e.x, e.y, generateItem(Math.random, { ilvl, rarityBoost, minRarity: e.elite ? 1 : 0 }));
@@ -665,7 +667,10 @@ export class Battle {
 
   /** 戦闘が終わったら、まだ落ちているパーツもすべて回収する */
   #collectAllPickups() {
-    for (const pk of this.pickups) this.loot.push(pk.item);
+    for (const pk of this.pickups) {
+      if (pk.core) this.cores++;
+      else this.loot.push(pk.item);
+    }
     this.pickups = [];
   }
 
@@ -682,6 +687,12 @@ export class Battle {
         pk.y += (10 - pk.y) * Math.min(1, dt * 6);
         if (Math.hypot(pk.x - 60, pk.y - 10) < 6 && !pk.done) {
           pk.done = true;
+          if (pk.core) {
+            this.cores++;
+            this.onEvent('core', {});
+            sound.play('loot', { r: 3 });
+            continue;
+          }
           this.loot.push(pk.item);
           this.onEvent('loot', { item: pk.item });
           sound.play('loot', { r: rarityIndex(pk.item.rarity) });
@@ -1077,6 +1088,18 @@ export class Battle {
         ctx.globalAlpha = 0.35;
         ctx.fillRect(x - 1, y - 30, 3, 30); // 光の柱
         ctx.globalAlpha = 1;
+      }
+      if (pk.core) {
+        // コア結晶：またたく紫のひし形
+        ctx.fillStyle = '#151a26';
+        ctx.fillRect(x - 1, y - 5, 3, 11);
+        ctx.fillRect(x - 3, y - 3, 7, 7);
+        ctx.fillStyle = '#c27bff';
+        ctx.fillRect(x, y - 4, 1, 9);
+        ctx.fillRect(x - 2, y - 2, 5, 5);
+        ctx.fillStyle = Math.floor(this.t * 6) % 2 ? '#ffffff' : '#e8c8ff';
+        ctx.fillRect(x - 1, y - 2, 1, 2);
+        continue;
       }
       ctx.fillStyle = '#151a26';
       ctx.fillRect(x - 3, y - 3, 7, 7);

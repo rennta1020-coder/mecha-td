@@ -74,7 +74,7 @@ export const ATTR_MUL = {
 };
 
 // パーツのドロップ率（敵の分類ごと）。ボスは確定で2個、レア以上
-export const DROP = { normal: 0.05, light: 0.04, heavy: 0.18, bossCount: 2, bossMinRarity: 2 };
+export const DROP = { normal: 0.05, light: 0.04, heavy: 0.18, bossCount: 2, bossMinRarity: 2, eliteCore: 0.3 }; // eliteCore：エリートがコア結晶を落とす確率
 
 // 支援タレット。防衛ライン上の設置スロットに、準備時間中だけ設置・強化・撤去できる
 export const TURRET = {

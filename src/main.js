@@ -124,6 +124,12 @@ function onBattleEvent(type, info) {
     toast([b, ' を回収'], d.rarity.color);
     return;
   }
+  if (type === 'core') {
+    const b = document.createElement('b');
+    b.textContent = 'コア結晶';
+    toast([b, ' を回収'], '#c27bff');
+    return;
+  }
   if (type === 'boss' || type === 'skill') return;
   $('prep-ui').hidden = type !== 'prep';
   if (type === 'prep') {
@@ -483,7 +489,7 @@ function showEvent(n) {
       disabled: (c.needCredits ?? 0) > save.credits,
       onClick: () => {
         const ef = c.effect;
-        if (ef.energy) run.energy += ef.energy;
+        if (ef.energy) run.energy = Math.max(0, run.energy + ef.energy);
         if (ef.baseHp) run.baseHp = Math.max(1, Math.min(run.baseMaxHp, run.baseHp + ef.baseHp));
         if (ef.cores) run.cores += ef.cores;
         if (ef.credits) save.credits = Math.max(0, save.credits + ef.credits);
