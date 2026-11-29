@@ -6,6 +6,7 @@ import { TestRange } from './game/testRange.js';
 import { Battle } from './game/battle.js';
 import { STAGE1 } from './data/stage1.js';
 import { sound } from './audio/sound.js';
+import { controlsTable } from './ui/controls.js';
 import { ENEMY_NAMES } from './game/enemies.js';
 import { TURRET, CLEAR_CORES } from './config.js';
 import { loadSave, writeSave, addItems, refreshShop } from './save.js';
@@ -284,6 +285,7 @@ function showMap() {
   retreatArmed = false;
   renderMap($('map'), run, {
     credits: save.credits,
+    onHelp: openHelp,
     onPick: enterNode,
     onRetreat: (e) => {
       // 2回押しで撤退（確認ダイアログの代わり）
@@ -620,10 +622,16 @@ function renderPrep() {
   items.push(button('閉じる', `残り EN ${scene.energy}`, () => { selectedSlot = null; renderPrep(); }));
   menu.replaceChildren(...items);
 }
-// タイトルの操作説明（スキルの使い方も）
-$('start-hint').innerHTML = input.touchMode
-  ? '左下のパッドで移動、画面タップで照準、射撃は自動。<br>JUMP でジャンプ、BOOST でブースト。<br><b>SKILL ボタンで機体の固有スキル</b>（使うと待ち時間。ボタンが黄色になったら再使用OK）'
-  : 'A / D で移動、マウスで照準、射撃は自動。Space でジャンプ、Shift でブースト。<br><b>Q キーまたは右クリックで機体の固有スキル</b>（使うと待ち時間。画面右上に SKILL READY と出たら再使用OK）';
+// タイトルの操作説明（スキルの使い方も）。PC とスマホで中身が変わる
+function renderStartHint() {
+  const box = $('start-hint');
+  box.replaceChildren(controlsTable(input.touchMode));
+}
+renderStartHint();
+addEventListener('pointerdown', (e) => {
+  // 最初のタッチでスマホ用の操作に切り替わったら、説明も差し替える
+  if (e.pointerType === 'touch' && !$('start').hidden) setTimeout(renderStartHint, 0);
+}, { passive: true });
 
 if (RANGE_MODE) {
   scene = new TestRange(sprites, computeLoadout(save.items, save.equipped, save.frame));
@@ -647,6 +655,8 @@ function pause(reason = '') {
 }
 function resume() {
   paused = false;
+  $('help').hidden = true;
+  helpPaused = false;
   input.reset();
   input.enabled = true;
   $('overlay').hidden = true;
@@ -654,6 +664,51 @@ function resume() {
 }
 
 $('btn-pause').addEventListener('click', () => (paused ? resume() : pause()));
+
+// ---------- 操作方法 ----------
+// 戦闘中に開くとゲームを止め、閉じたら再開する（一時停止画面から開いた場合は一時停止のまま）
+let helpPaused = false;
+let helpTouch = null;
+function openHelp() {
+  if (inBattle() && !paused) {
+    pause();
+    $('overlay').hidden = true;
+    helpPaused = true;
+  }
+  helpTouch = input.touchMode;
+  renderHelp();
+  $('help').hidden = false;
+}
+function renderHelp() {
+  const sw = $('help').querySelector('.help-switch');
+  sw.replaceChildren(
+    ...[[false, 'PC'], [true, 'スマホ']].map(([t, name]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `chip-btn${helpTouch === t ? ' active' : ''}`;
+      b.textContent = name;
+      b.addEventListener('click', () => {
+        helpTouch = t;
+        renderHelp();
+      });
+      return b;
+    }),
+  );
+  $('help-body').replaceChildren(controlsTable(helpTouch, { tips: true }));
+}
+function closeHelp() {
+  $('help').hidden = true;
+  if (helpPaused) {
+    helpPaused = false;
+    resume();
+  } else if (paused) $('overlay').hidden = false;
+}
+$('btn-help').addEventListener('click', openHelp);
+$('btn-pause-help').addEventListener('click', () => {
+  $('overlay').hidden = true;
+  openHelp();
+});
+$('btn-help-close').addEventListener('click', closeHelp);
 $('btn-resume').addEventListener('click', resume);
 addEventListener('blur', () => pause('ウィンドウから離れたため停止しました'));
 document.addEventListener('visibilitychange', () => {

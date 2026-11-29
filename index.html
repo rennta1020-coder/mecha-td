@@ -36,6 +36,7 @@
     </div>
 
     <button id="btn-pause" type="button" aria-label="一時停止" hidden>Ⅱ</button>
+    <button id="btn-help" type="button" aria-label="操作方法">?</button>
 
     <!-- 防衛準備：次のウェーブの予告と支援タレットの設置 -->
     <div id="prep-ui" hidden>
@@ -57,7 +58,7 @@
           <button id="btn-continue" class="primary" type="button" hidden>続きから</button>
           <button id="btn-garage" class="secondary" type="button">ガレージ</button>
         </div>
-        <p class="hint" id="start-hint"></p>
+        <div class="hint" id="start-hint"></div>
       </div>
     </div>
 
@@ -90,6 +91,17 @@
         <p id="overlay-title">一時停止中</p>
         <p id="overlay-text"></p>
         <button id="btn-resume" class="primary" type="button">再開</button>
+        <button id="btn-pause-help" class="secondary" type="button">操作方法</button>
+      </div>
+    </div>
+
+    <!-- 操作方法（戦闘中・作戦マップから開く） -->
+    <div id="help" hidden>
+      <div class="panel help-panel">
+        <p class="help-title">操作方法</p>
+        <div class="help-switch" role="tablist"></div>
+        <div id="help-body"></div>
+        <button id="btn-help-close" class="primary" type="button">閉じる</button>
       </div>
     </div>
 
