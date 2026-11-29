@@ -37,9 +37,9 @@ export class Turret {
     return {
       damage: (d.damage ?? 0) * p.damage ** L * (mods.turretDmg ?? 1),
       range: ((d.range ?? 0) + p.range * L) * (mods.turretRange ?? 1),
-      interval: (d.interval ?? 1) * p.interval ** L,
-      heal: (d.heal ?? 0) * p.heal ** L,
-      barrierHp: (d.barrierHp ?? 0) + p.barrierHp * L,
+      interval: ((d.interval ?? 1) * p.interval ** L) / (mods.turretRate ?? 1),
+      heal: (d.heal ?? 0) * p.heal ** L * (mods.healMul ?? 1),
+      barrierHp: ((d.barrierHp ?? 0) + p.barrierHp * L) * (mods.barrierMul ?? 1),
       barrierRegen: (d.barrierRegen ?? 0) + p.barrierRegen * L,
     };
   }

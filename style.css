@@ -361,6 +361,18 @@ html, body {
 .equip-slot.selected { border-color: var(--accent); background: rgba(77, 141, 255, 0.18); }
 .inv { display: flex; flex-direction: column; min-height: 0; }
 .inv-title { margin: 0 0 4px; font-size: 12px; opacity: 0.75; }
+.filter-row { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px; }
+.chip-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: none;
+  color: var(--ink);
+  font: 700 12px/1 system-ui, sans-serif;
+}
+.chip-btn.active { background: var(--accent); border-color: var(--accent); }
+.part-line.implicit { color: #9cc8ff; }
 .inv-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

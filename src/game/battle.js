@@ -49,6 +49,7 @@ export class Battle {
       this.turrets[i] = tu;
     });
     this.energy = opts.energy ?? TURRET.startEnergy;
+    if (!opts.runMode || opts.depth === 0) this.energy += lo.startEnergy ?? 0; // モジュールの「開始時エネルギー」
     this.fx = new Effects();
     this.baseMaxHp = opts.baseMaxHp ?? BASE.maxHp;
     this.baseHp = opts.baseHp ?? this.baseMaxHp;
@@ -130,7 +131,7 @@ export class Battle {
     const t = this.turrets[slot];
     this.energy -= t.upgradeCost;
     t.upgrade();
-    if (t.type === 'barrier' && this.barrier) this.barrier.hp = t.stats().barrierHp; // 強化したら満タンに
+    if (t.type === 'barrier' && this.barrier) this.barrier.hp = t.stats(this.turretMods).barrierHp; // 強化したら満タンに
     this.fx.spark(t.x, GROUND_Y - 10, 12, '#ffd44d');
     return true;
   }
@@ -578,7 +579,7 @@ export class Battle {
       this.barrier = null;
       return;
     }
-    const st = t.stats();
+    const st = t.stats(this.turretMods);
     if (!this.barrier) this.barrier = { hp: st.barrierHp, max: st.barrierHp, delay: 0, flash: 0 };
     const b = this.barrier;
     b.max = st.barrierHp;
@@ -598,7 +599,7 @@ export class Battle {
       }
       return;
     }
-    const chance = (DROP[cls] ?? 0.04) * (this.opts.dropMul ?? 1) * (e.elite ? 6 : 1);
+    const chance = (DROP[cls] ?? 0.04) * (this.opts.dropMul ?? 1) * (this.lo.dropRate ?? 1) * (e.elite ? 6 : 1);
     if (Math.random() < chance) {
       this.#spawnPickup(e.x, e.y, generateItem(Math.random, { ilvl, rarityBoost, minRarity: e.elite ? 1 : 0 }));
     }
@@ -639,7 +640,9 @@ export class Battle {
   #playerCalc(b, e) {
     const lo = this.lo;
     let mul = lo.dmgMul * (e.air ? lo.airMul : lo.groundMul);
-    if (b.crit) mul *= 1.5;
+    if (b.crit) mul *= lo.critDamage ?? 1.5;
+    if (lo.executeLow && e.hp < e.maxHp * 0.3) mul *= 1 + lo.executeLow;
+    if (lo.eliteDamage && (e.elite || e.type === 'boss')) mul *= 1 + lo.eliteDamage;
     if (lo.uniques.has('lastStand') && this.baseHp < this.baseMaxHp / 2) mul *= 1.4;
     return (cls) => {
       const attr = ATTR_MUL[b.attr]?.[cls] ?? 1;
@@ -961,7 +964,9 @@ export class Battle {
       ctx.fillRect(x - 1, y - 1, w + 2, 4);
       ctx.fillStyle = p.boosting ? '#ffd44d' : p.boostEnergy >= PLAYER.boost.minToStart ? '#4d8dff' : '#7d2330';
       ctx.fillRect(x, y, Math.round((w * p.boostEnergy) / this.lo.boostMax), 2);
-    } else if (this.playing) {
+    }
+    if (p.alive && p.dodged > 0) drawText(ctx, 'MISS', Math.round(p.x), Math.round(p.y - PLAYER.height - 14), { align: 'center', color: '#a8f0ff' });
+    if (!p.alive && this.playing) {
       drawText(ctx, 'MECH DOWN', 240, 100, { align: 'center', size: 2, color: '#ff5a4a' });
       drawText(ctx, `REBOOT ${Math.ceil(p.respawnTimer)}`, 240, 116, { align: 'center' });
     }

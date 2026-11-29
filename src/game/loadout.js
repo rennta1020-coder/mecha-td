@@ -1,6 +1,6 @@
 // 装備から自機の性能を計算する
 import { PLAYER } from '../config.js';
-import { BASES, itemStats, affixValue, MODULE_SLOTS } from '../data/parts.js';
+import { BASES, itemStats, affixValue, implicitValues, MODULE_SLOTS } from '../data/parts.js';
 import { FRAMES, SKILLS } from '../data/frames.js';
 
 /**
@@ -28,6 +28,7 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
   for (const item of Object.values(eq)) {
     if (!item) continue;
     for (const k of Object.keys(item.affixes)) aff[k] = (aff[k] ?? 0) + affixValue(item, k);
+    for (const [k, v] of Object.entries(implicitValues(item))) aff[k] = (aff[k] ?? 0) + v;
     for (const e of item.effects ?? []) uniques.add(e);
   }
   for (const [k, v] of Object.entries(bonus.mods ?? {})) aff[k] = (aff[k] ?? 0) + v;
@@ -47,6 +48,13 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
   const mainBase = mainItem ? BASES[mainItem.base] : BASES.mg;
   const main = { ...(mainItem ? itemStats(mainItem) : BASES.mg.stats), attr: mainBase.attr, look: mainBase.look, melee: !!mainBase.melee };
   main.interval /= 1 + a('fireRate');
+  if (main.melee) {
+    main.damage *= 1 + a('meleeDamage');
+    main.range *= 1 + a('range') / 2; // 近接は射程の効果が半分
+  } else {
+    main.range *= 1 + a('range');
+  }
+  if (main.splash) main.splash *= 1 + a('splashRadius');
   if (!main.melee) {
     main.pellets = (main.pellets ?? 1) + extra.pellets;
     main.pierce = (main.pierce ?? 0) + extra.pierce;
@@ -54,6 +62,10 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
 
   const sub = eq.sub ? { ...itemStats(eq.sub), attr: BASES[eq.sub.base].attr, look: BASES[eq.sub.base].look, mode: BASES[eq.sub.base].mode } : null;
   if (sub && sub.mode !== 'drone') sub.cooldown *= Math.max(0.4, 1 - a('subCooldown'));
+  if (sub) {
+    sub.damage *= 1 + a('subDamage');
+    if (sub.splash) sub.splash *= 1 + a('splashRadius');
+  }
   const drones = (sub?.mode === 'drone' ? sub.count : 0) + extra.drones;
 
   const skill = SKILLS[frame.skill];
@@ -65,7 +77,7 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
     maxShield: Math.max(5, gen.shield * (1 + a('shield'))),
     shieldRegenMul: 1 + a('shieldRegen'),
     speed: legs.speed * (1 + a('moveSpeed')) * heavyMul * frame.speedMul,
-    jump: legs.jump * (over > 0 ? Math.sqrt(heavyMul) : 1),
+    jump: legs.jump * (1 + a('jump')) * (over > 0 ? Math.sqrt(heavyMul) : 1),
     boostMax: gen.boostMax * (1 + a('boost')),
     boostRegen: gen.boostRegen,
     weight,
@@ -77,13 +89,27 @@ export function computeLoadout(items, equipped, frameKey = 'std', bonus = {}) {
     airMul: 1 + a('airDamage'),
     groundMul: 1 + a('groundDamage'),
     crit: a('crit'),
-    turretMods: { turretDmg: 1 + a('turretDamage') + (uniques.has('turretBoost') ? 0.3 : 0), turretRange: 1 + a('turretRange') },
+    turretMods: {
+      turretDmg: 1 + a('turretDamage') + (uniques.has('turretBoost') ? 0.3 : 0),
+      turretRange: 1 + a('turretRange'),
+      turretRate: 1 + a('turretFireRate'),
+      barrierMul: 1 + a('barrierHp'),
+      healMul: 1 + a('repairPower'),
+    },
     energyGain: 1 + a('energyGain'),
     creditGain: 1 + a('creditGain'),
-    baseDamageMul: (uniques.has('baseGuard') ? 0.8 : 1) * (1 - (bonus.baseGuard ?? 0)),
+    baseDamageMul: (uniques.has('baseGuard') ? 0.8 : 1) * (1 - (bonus.baseGuard ?? 0)) * Math.max(0.5, 1 - a('baseArmor')),
+    critDamage: 1.5 + a('critDamage'),
+    executeLow: a('executeLow'),
+    eliteDamage: a('eliteDamage'),
+    armor: a('armor'),
+    dodge: Math.min(0.4, a('dodge')),
+    regen: a('regen'),
+    dropRate: 1 + a('dropRate'),
+    startEnergy: Math.round(a('startEnergy')),
     drones,
     hover: !!legs.hover,
-    respawnCut: bonus.respawnCut ?? 0,
+    respawnCut: (bonus.respawnCut ?? 0) + a('respawn'),
     uniques,
     look: {
       main: main.look,

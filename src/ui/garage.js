@@ -35,6 +35,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
   let armed = null; // 2回押しで実行するボタン（確認ダイアログの代わり）
   let debugOn = debug;
   let titleTaps = 0;
+  let moduleGroup = 'すべて'; // モジュールの絞り込み
 
   const equippedIds = () => new Set(Object.values(save.equipped).filter(Boolean));
   const changed = () => {
@@ -60,9 +61,10 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
     }
     c.style.setProperty('--rarity', d.rarity.color);
     const head = el('span', 'part-head');
-    head.append(el('span', 'part-name', d.name), el('span', 'part-meta', `${d.coded ? `${d.typeName}・` : ''}${d.rarity.name}・Lv${item.ilvl}・重さ${d.weight}`));
+    const typeLabel = d.kind === 'module' ? `${d.coded ? `${d.typeName}・` : ''}${d.group}系・` : d.coded ? `${d.typeName}・` : '';
+    head.append(el('span', 'part-name', d.name), el('span', 'part-meta', `${typeLabel}${d.rarity.name}・Lv${item.ilvl}・重さ${d.weight}`));
     c.append(head);
-    for (const line of d.lines) c.append(el('span', line.startsWith('★') ? 'part-line special' : 'part-line', line));
+    for (const line of d.lines) c.append(el('span', line.startsWith('★') ? 'part-line special' : line.startsWith('◆') ? 'part-line implicit' : 'part-line', line));
     if (equipped) c.append(el('span', 'part-badge', '装備中'));
     if (extra) c.append(el('span', 'part-extra', extra));
     if (actions.length) {
@@ -121,8 +123,22 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
 
     const kind = slotKind(selectedSlot);
     const otherMods = MODULE_SLOTS.filter((m) => m !== selectedSlot).map((m) => save.equipped[m]);
-    const list = save.items.filter((it) => BASES[it.base].kind === kind && !otherMods.includes(it.id)).sort(byRarity);
+    let list = save.items.filter((it) => BASES[it.base].kind === kind && !otherMods.includes(it.id)).sort(byRarity);
     const inv = el('div', 'inv');
+    if (kind === 'module') {
+      // モジュールは種類が多いので系統で絞り込める
+      const groups = ['すべて', '攻撃', '防御', '機動', '支援', '経済', '汎用'];
+      const row = el('div', 'filter-row');
+      for (const gname of groups) {
+        const n = gname === 'すべて' ? list.length : list.filter((it) => BASES[it.base].group === gname).length;
+        row.append(btn(`${gname} ${n}`, `chip-btn${moduleGroup === gname ? ' active' : ''}`, () => {
+          moduleGroup = gname;
+          render();
+        }));
+      }
+      inv.append(row);
+      if (moduleGroup !== 'すべて') list = list.filter((it) => BASES[it.base].group === moduleGroup);
+    }
     inv.append(el('p', 'inv-title', `${SLOTS.find((s) => s.key === selectedSlot).name}の候補（${list.length}）`));
     const grid = el('div', 'inv-list');
     if (['sub', ...MODULE_SLOTS].includes(selectedSlot) && save.equipped[selectedSlot]) {
