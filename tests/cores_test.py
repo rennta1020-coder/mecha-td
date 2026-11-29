@@ -29,6 +29,18 @@ async def main():
           return EVENTS.filter(e => e.choices.some(c => c.effect.cores)).map(e => e.title + '（' + e.choices.find(c => c.effect.cores).desc + '）');
         }""")
         print("コア結晶が手に入るイベント：", " / ".join(ev))
+        # ガレージの「機体」「研究」画面に入手方法が出ていること（PC・iPhone）
+        await pg.goto(URL + "&r=2"); await pg.wait_for_timeout(300); await pg.click("#btn-garage")
+        for tab in ["機体", "研究"]:
+            await pg.click(f".tab >> text={tab}"); await pg.wait_for_timeout(150)
+            t = await pg.evaluate("document.querySelector('.core-guide')?.innerText ?? ''")
+            print(f"{tab}画面：", t.replace(chr(10), ' / ') or "NG（表示なし）")
+        await pg.screenshot(path="tests/shots/core_guide_pc.png")
+        UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, user_agent=UA)
+        mp = await ctx.new_page(); await mp.goto(URL); await mp.wait_for_timeout(300)
+        await mp.tap("#btn-garage"); await mp.tap(".tab >> text=機体"); await mp.wait_for_timeout(200)
+        await mp.screenshot(path="tests/shots/core_guide_iphone.png")
         await b.close()
     print("ERRORS:", errs or "none")
 asyncio.run(main())

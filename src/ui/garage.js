@@ -6,6 +6,7 @@ import {
 import { RESEARCH, researchLevel } from '../data/research.js';
 import { FRAMES, SKILLS } from '../data/frames.js';
 import { computeLoadout } from '../game/loadout.js';
+import { CLEAR_CORES, DROP } from '../config.js';
 import { addItems, refreshShop, resetSave, shopLevel } from '../save.js';
 
 const el = (tag, cls, text) => {
@@ -255,9 +256,29 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
     box.append(grid);
   }
 
+  /** コア結晶の入手方法（機体・研究の画面に出す） */
+  function coreGuide() {
+    const box = el('div', 'core-guide');
+    box.append(el('p', 'core-guide-title', `◆ コア結晶の入手方法（所持 ${save.cores}）`));
+    const ul = document.createElement('ul');
+    for (const t of [
+      `作戦成功：${1 + CLEAR_CORES}個（ボス撃破 1個＋成功報酬 ${CLEAR_CORES}個）`,
+      `エリートを倒す：${Math.round(DROP.eliteCore * 100)}%の確率で1個落とす（紫のひし形）`,
+      'イベント：故障した友軍機・墜落した敵の指揮機（2個）・流れの商人・放棄された研究所',
+      '作戦に失敗しても、それまでに拾ったコア結晶はなくならない',
+    ]) {
+      const li = document.createElement('li');
+      li.textContent = t;
+      ul.append(li);
+    }
+    box.append(ul);
+    return box;
+  }
+
   // ---------- 機体 ----------
   function renderFrames(box) {
-    box.append(el('p', 'note', 'コア結晶で新しい機体を解放できます。コア結晶は、作戦を成功させると2個（ボス撃破で1個＋成功報酬1個）手に入ります。ほかに、エリートがときどき落とすほか、一部のイベントでも手に入ります。名前付きの機体は、決められた脅威レベルをクリアすると解放できるようになります。'));
+    box.append(el('p', 'note', 'コア結晶で新しい機体を解放できます。名前付きの機体は、決められた脅威レベルをクリアすると解放できるようになります。'));
+    box.append(coreGuide());
     const grid = el('div', 'frame-list');
     for (const [key, f] of Object.entries(FRAMES)) {
       const owned = save.frames.includes(key);
@@ -298,6 +319,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
   // ---------- 研究 ----------
   function renderResearch(box) {
     box.append(el('p', 'note', 'コア結晶を使って、出撃をずっと有利にする研究を進めます。機体の解放とコア結晶を取り合うので、計画的に。'));
+    box.append(coreGuide());
     const grid = el('div', 'frame-list');
     for (const [key, r] of Object.entries(RESEARCH)) {
       const lv = researchLevel(save, key);

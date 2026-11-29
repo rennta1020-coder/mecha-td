@@ -1,5 +1,5 @@
 // 戦闘シーン：ウェーブの進行、敵、弾、拠点HP、自機HP、支援タレット、勝敗
-import { VIEW_W, GROUND_Y, BASE, WAVE, PLAYER, TURRET, ENEMY, ATTR_MUL, DROP } from '../config.js';
+import { VIEW_W, GROUND_Y, BASE, WAVE, PLAYER, TURRET, ENEMY, ATTR_MUL, DROP, CLEAR_CORES } from '../config.js';
 import { generateItem, describeItem, rarityIndex } from '../data/parts.js';
 import { Player } from './player.js';
 import { ENEMY_CLASSES, overlap } from './enemies.js';
@@ -991,7 +991,7 @@ export class Battle {
     const credits = run ? this.credits : won ? this.credits + 300 + this.totalWaves * 20 : Math.floor(this.credits / 2);
     return {
       credits,
-      cores: this.cores + (won && !run ? 1 : 0),
+      cores: this.cores + (won && !run ? CLEAR_CORES : 0),
       won: this.state === 'won',
       wave: Math.max(1, this.waveIndex + 1),
       total: this.totalWaves,

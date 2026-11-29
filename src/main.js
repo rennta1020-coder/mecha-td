@@ -7,7 +7,7 @@ import { Battle } from './game/battle.js';
 import { STAGE1 } from './data/stage1.js';
 import { sound } from './audio/sound.js';
 import { ENEMY_NAMES } from './game/enemies.js';
-import { TURRET } from './config.js';
+import { TURRET, CLEAR_CORES } from './config.js';
 import { loadSave, writeSave, addItems, refreshShop } from './save.js';
 import { computeLoadout } from './game/loadout.js';
 import { createGarage } from './ui/garage.js';
@@ -524,7 +524,7 @@ function endRun(won) {
     save.credits = Math.max(0, save.credits - lose);
     credits = run.creditsEarned - lose;
   }
-  const cores = run.cores + (won ? 1 : 0);
+  const cores = run.cores + (won ? CLEAR_CORES : 0);
   save.cores += cores;
   save.stats.runs++;
   let unlocked = '';
