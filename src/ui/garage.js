@@ -37,6 +37,10 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
   let debugOn = debug;
   let titleTaps = 0;
   let moduleGroup = 'すべて'; // モジュールの絞り込み
+  const bulkRarities = new Set([0, 1]); // 一括分解するレア度（初期はコモン・アンコモン）
+  let bulkKeepUpgraded = true; // 一括分解で強化済み（+1以上）を残す
+  let multi = false; // 複数選択モード
+  const picked = new Set(); // 複数選択で選んだパーツの id
 
   const equippedIds = () => new Set(Object.values(save.equipped).filter(Boolean));
   const changed = () => {
@@ -194,22 +198,77 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
   function renderForge(box) {
     const eq = equippedIds();
     const head = el('div', 'tab-head');
-    head.append(el('p', 'note', `パーツを選んで、素材で強化（最大 +${UPGRADE.max}）するか、分解して素材にします。装備中のパーツは分解できません。`));
-    const bulk = save.items.filter((it) => !eq.has(it.id) && rarityIndex(it.rarity) <= 1);
-    const bulkGain = bulk.reduce((a, it) => a + dismantleValue(it), 0);
-    const bulkKey = 'bulk';
-    head.append(btn(armed === bulkKey ? `もう一度押すと分解（${bulk.length}個）` : `コモン・アンコモンを一括分解（素材 +${bulkGain}）`, `small-btn${armed === bulkKey ? ' danger' : ''}`, () => {
-      if (armed !== bulkKey) {
-        armed = bulkKey;
+    if (!multi) head.append(el('p', 'note', `パーツを選んで、素材で強化（最大 +${UPGRADE.max}）するか、分解して素材にします。装備中のパーツは分解できません。`));
+    // 分解の共通処理（2回押しで実行）
+    const dismantle = (list) => {
+      const ids = new Set(list.map((b) => b.id));
+      save.materials += list.reduce((a, it) => a + dismantleValue(it), 0);
+      save.items = save.items.filter((it) => !ids.has(it.id));
+      for (const id of ids) picked.delete(id);
+      if (ids.has(selectedItem)) selectedItem = null;
+      armed = null;
+      changed();
+    };
+    const armedBtn = (key, idle, label, list) => btn(armed === key ? `もう一度押すと分解（${list.length}個）` : label, `small-btn${armed === key ? ' danger' : ''}`, () => {
+      if (armed !== key) {
+        armed = key;
         render();
         return;
       }
+      dismantle(list);
+    }, { disabled: !list.length });
+
+    // --- 一括分解：レア度を選ぶ（複数可） ---
+    const bulkBox = el('div', 'bulk-box');
+    bulkBox.append(el('p', 'bulk-title', '一括分解するレア度'));
+    const chips = el('div', 'filter-row');
+    RARITIES.forEach((r, i) => {
+      const n = save.items.filter((it) => !eq.has(it.id) && rarityIndex(it.rarity) === i).length;
+      const b = btn(`${r.name} ${n}`, `chip-btn rarity-chip${bulkRarities.has(i) ? ' active' : ''}`, () => {
+        if (bulkRarities.has(i)) bulkRarities.delete(i);
+        else bulkRarities.add(i);
+        armed = null;
+        render();
+      });
+      b.style.setProperty('--rarity', r.color);
+      chips.append(b);
+    });
+    const keep = btn(`${bulkKeepUpgraded ? '☑' : '☐'} 強化済み（+1以上）は残す`, 'chip-btn', () => {
+      bulkKeepUpgraded = !bulkKeepUpgraded;
       armed = null;
-      const ids = new Set(bulk.map((b) => b.id));
-      save.items = save.items.filter((it) => !ids.has(it.id));
-      save.materials += bulkGain;
-      changed();
-    }, { disabled: !bulk.length }));
+      render();
+    });
+    chips.append(keep);
+    bulkBox.append(chips);
+    const bulk = save.items.filter((it) => !eq.has(it.id) && bulkRarities.has(rarityIndex(it.rarity)) && !(bulkKeepUpgraded && (it.up ?? 0) > 0));
+    const bulkGain = bulk.reduce((a, it) => a + dismantleValue(it), 0);
+    const high = bulk.some((it) => rarityIndex(it.rarity) >= 4);
+    bulkBox.append(armedBtn('bulk', null, bulkRarities.size ? `選んだレア度を一括分解（${bulk.length}個・素材 +${bulkGain}）` : 'レア度を選んでください', bulk));
+    if (high) bulkBox.append(el('p', 'bulk-warn', '⚠ レジェンダリー以上が含まれています'));
+    if (!multi) head.append(bulkBox); // 複数選択中はカードを広く見せるため隠す
+
+    // --- 複数選択：カードをタップして選び、まとめて分解 ---
+    const multiRow = el('div', 'multi-row');
+    multiRow.append(btn(multi ? '複数選択をやめる' : '複数選択', `small-btn${multi ? ' active' : ''}`, () => {
+      multi = !multi;
+      picked.clear();
+      armed = null;
+      selectedItem = null;
+      render();
+    }));
+    if (multi) {
+      const list = save.items.filter((it) => picked.has(it.id));
+      const gain = list.reduce((a, it) => a + dismantleValue(it), 0);
+      multiRow.append(el('span', 'multi-count', `${list.length}個選択中・素材 +${gain}`));
+      multiRow.append(armedBtn('multi', null, '選んだパーツを分解', list));
+      multiRow.append(btn('選択を解除', 'small-btn', () => {
+        picked.clear();
+        armed = null;
+        render();
+      }, { disabled: !picked.size }));
+    }
+    head.append(multiRow);
+    if (multi) multiRow.append(el('span', 'multi-hint', 'カードをタップで選択／解除（装備中は不可）'));
     box.append(head);
 
     const grid = el('div', 'inv-list');
@@ -241,6 +300,22 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
           selectedItem = null;
           changed();
         }, { disabled: isEq }));
+      }
+      if (multi) {
+        const on = picked.has(item.id);
+        grid.append(card(item, {
+          equipped: isEq,
+          selected: on,
+          extra: isEq ? null : on ? '✔ 選択中' : null,
+          onClick: () => {
+            if (isEq) return;
+            if (on) picked.delete(item.id);
+            else picked.add(item.id);
+            armed = null;
+            render();
+          },
+        }));
+        continue;
       }
       grid.append(card(item, {
         equipped: isEq,
@@ -477,11 +552,13 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
 
     const box = root.querySelector('#garage-content');
     const scroll = box.querySelector('.inv-list')?.scrollTop ?? 0;
+    const boxScroll = box.dataset.tab === tab ? box.scrollTop : 0;
     box.replaceChildren();
     box.dataset.tab = tab;
     ({ equip: renderEquip, shop: renderShop, forge: renderForge, frames: renderFrames, research: renderResearch, debug: renderDebug })[tab](box);
     const list = box.querySelector('.inv-list');
     if (list) list.scrollTop = scroll; // 操作のたびに一覧の先頭へ戻らないように
+    box.scrollTop = boxScroll;
     if (flashText && tab === 'debug') {
       box.querySelector('#debug-msg').textContent = flashText;
       flashText = '';

@@ -599,3 +599,17 @@ html, body {
 .core-guide { border: 1px solid rgba(194, 123, 255, 0.5); background: rgba(194, 123, 255, 0.08); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; font-size: 12px; text-align: left; }
 .core-guide-title { color: #d9b0ff; font-weight: 700; margin: 0 0 4px !important; }
 .core-guide ul { margin: 0; padding-left: 1.2em; line-height: 1.6; }
+
+/* 一括分解（レア度を選ぶ）と複数選択 */
+.bulk-box { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+.bulk-title { font-size: 12px; opacity: 0.75; margin: 0 0 4px !important; }
+.rarity-chip { border-color: var(--rarity) !important; color: var(--rarity); }
+.rarity-chip.active { background: var(--rarity) !important; color: #0b0e17; font-weight: 700; }
+.bulk-box > .small-btn { margin-top: 6px; }
+.bulk-warn { color: #ff9d2e; font-size: 12px; margin: 4px 0 0 !important; }
+.multi-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 6px; }
+.multi-row .small-btn.active { border-color: var(--accent); background: rgba(77, 141, 255, 0.3); }
+.multi-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+.part-extra { color: #5ee08a; font-weight: 700; font-size: 12px; }
+.tab-head .bulk-box, .tab-head .multi-row { flex-basis: 100%; }
+.multi-hint { font-size: 11px; opacity: 0.65; }
