@@ -1,6 +1,11 @@
-// ガレージ画面：装備枠ごとにパーツを選んで付け替える
-import { SLOTS, slotKind, BASES, describeItem, RARITIES } from '../data/parts.js';
+// ガレージ画面：装備・ショップ・分解と強化・機体・（デバッグ）
+import {
+  SLOTS, slotKind, BASES, describeItem, RARITIES, rarityIndex, MODULE_SLOTS,
+  dismantleValue, upgradeCost, shopPrice, generateItem, UPGRADE,
+} from '../data/parts.js';
+import { FRAMES, SKILLS } from '../data/frames.js';
 import { computeLoadout } from '../game/loadout.js';
+import { addItems, refreshShop, resetSave, shopLevel } from '../save.js';
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -8,107 +13,407 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+const btn = (label, cls, onClick, { disabled = false } = {}) => {
+  const b = el('button', cls, label);
+  b.type = 'button';
+  b.disabled = disabled;
+  b.addEventListener('click', onClick);
+  return b;
+};
+const byRarity = (a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity) || b.ilvl - a.ilvl || (b.up ?? 0) - (a.up ?? 0);
 
 /**
  * @param root ガレージの入れ物
- * @param save セーブデータ（items / equipped を直接書き換える）
- * @param onChange 装備が変わったら呼ぶ（保存用）
+ * @param save セーブデータ（直接書き換える）
+ * @param onChange 変更があったら呼ぶ（保存用）
  */
-export function createGarage(root, save, onChange) {
-  let selected = 'main';
+export function createGarage(root, save, onChange, { debug = false } = {}) {
+  let tab = 'equip';
+  let selectedSlot = 'main';
+  let selectedItem = null; // 分解・強化タブで選んだパーツの id
+  let armed = null; // 2回押しで実行するボタン（確認ダイアログの代わり）
+  let debugOn = debug;
+  let titleTaps = 0;
 
-  function itemCard(item, { equipped, onClick }) {
+  const equippedIds = () => new Set(Object.values(save.equipped).filter(Boolean));
+  const changed = () => {
+    onChange();
+    render();
+  };
+
+  // タイトルを5回タップするとデバッグタブを出す
+  root.querySelector('#garage-title').addEventListener('click', () => {
+    if (++titleTaps >= 5 && !debugOn) {
+      debugOn = true;
+      render();
+    }
+  });
+
+  /** パーツのカード。actions は下に並べるボタン */
+  function card(item, { equipped = false, selected = false, onClick, extra, actions = [] } = {}) {
     const d = describeItem(item);
-    const card = el('button', `part-card${equipped ? ' equipped' : ''}`);
-    card.type = 'button';
-    card.style.setProperty('--rarity', d.rarity.color);
+    const c = el(onClick ? 'button' : 'div', `part-card${equipped ? ' equipped' : ''}${selected ? ' selected' : ''}`);
+    if (onClick) {
+      c.type = 'button';
+      c.addEventListener('click', onClick);
+    }
+    c.style.setProperty('--rarity', d.rarity.color);
     const head = el('span', 'part-head');
     head.append(el('span', 'part-name', d.name), el('span', 'part-meta', `${d.rarity.name}・Lv${item.ilvl}・重さ${d.weight}`));
-    card.append(head);
-    for (const line of d.lines) card.append(el('span', line.startsWith('★') ? 'part-line unique' : 'part-line', line));
-    if (equipped) card.append(el('span', 'part-badge', '装備中'));
-    card.addEventListener('click', onClick);
-    return card;
+    c.append(head);
+    for (const line of d.lines) c.append(el('span', line.startsWith('★') ? 'part-line special' : 'part-line', line));
+    if (equipped) c.append(el('span', 'part-badge', '装備中'));
+    if (extra) c.append(el('span', 'part-extra', extra));
+    if (actions.length) {
+      const row = el('span', 'part-actions');
+      row.append(...actions);
+      c.append(row);
+    }
+    return c;
   }
 
-  function render() {
-    const lo = computeLoadout(save.items, save.equipped);
+  // ---------- 装備 ----------
+  function renderEquip(box) {
+    const frame = FRAMES[save.frame];
+    const lo = computeLoadout(save.items, save.equipped, save.frame);
     const byId = new Map(save.items.map((i) => [i.id, i]));
+    const slots = SLOTS.filter((s) => !s.minModules || frame.modules >= s.minModules);
+    if (!slots.some((s) => s.key === selectedSlot)) selectedSlot = 'main';
 
-    // 性能のまとめ
     const dps = Math.round((lo.main.damage * lo.main.pellets * lo.dmgMul) / lo.main.interval);
-    const summary = root.querySelector('#garage-summary');
-    summary.replaceChildren(
+    const summary = el('div', 'summary');
+    for (const [k, v] of [
+      ['機体', frame.name],
+      ['主武器 毎秒', dps],
+      ['HP', lo.maxHp],
+      ['シールド', Math.round(lo.maxShield)],
+      ['速さ', Math.round(lo.speed)],
+      ['重量', `${lo.weight} / ${Math.round(lo.capacity)}`],
+      ['スキル', `${lo.skill.name} ${Math.round(lo.skill.cooldown)}秒`],
+    ]) {
+      const s = el('span', k === '重量' && lo.overweight ? 'stat over' : 'stat');
+      s.append(el('small', '', k), el('b', '', String(v)));
+      summary.append(s);
+    }
+    box.append(summary);
+    if (lo.overweight) box.append(el('p', 'warn', '重量オーバー：移動とジャンプが遅くなっています。重量脚にするか、軽いパーツにしてください。'));
+
+    const body = el('div', 'garage-body');
+    const eqList = el('div', 'equip-list');
+    for (const slot of slots) {
+      const item = byId.get(save.equipped[slot.key]);
+      const b = btn('', `equip-slot${selectedSlot === slot.key ? ' selected' : ''}`, () => {
+        selectedSlot = slot.key;
+        render();
+      });
+      b.append(el('small', '', slot.name));
+      if (item) {
+        const d = describeItem(item);
+        const n = el('b', '', d.name);
+        n.style.color = d.rarity.color;
+        b.append(n);
+      } else {
+        b.append(el('b', 'empty', '（なし）'));
+      }
+      eqList.append(b);
+    }
+
+    const kind = slotKind(selectedSlot);
+    const otherMods = MODULE_SLOTS.filter((m) => m !== selectedSlot).map((m) => save.equipped[m]);
+    const list = save.items.filter((it) => BASES[it.base].kind === kind && !otherMods.includes(it.id)).sort(byRarity);
+    const inv = el('div', 'inv');
+    inv.append(el('p', 'inv-title', `${SLOTS.find((s) => s.key === selectedSlot).name}の候補（${list.length}）`));
+    const grid = el('div', 'inv-list');
+    if (['sub', ...MODULE_SLOTS].includes(selectedSlot) && save.equipped[selectedSlot]) {
+      grid.append(btn('外す', 'part-card unequip', () => {
+        save.equipped[selectedSlot] = null;
+        changed();
+      }));
+    }
+    for (const item of list) {
+      grid.append(card(item, {
+        equipped: save.equipped[selectedSlot] === item.id,
+        onClick: () => {
+          save.equipped[selectedSlot] = item.id;
+          changed();
+        },
+      }));
+    }
+    if (!list.length) grid.append(el('p', 'inv-empty', 'この枠に付けられるパーツをまだ持っていません。敵のドロップかショップで手に入ります。'));
+    inv.append(grid);
+    body.append(eqList, inv);
+    box.append(body);
+  }
+
+  // ---------- ショップ ----------
+  function renderShop(box) {
+    const head = el('div', 'tab-head');
+    head.append(el('p', 'note', `品ぞろえは出撃するたびに入れ替わります（ショップのレベル ${shopLevel(save)}：勝つほど良い品が並びます）`));
+    const rerollCost = 100;
+    head.append(btn(`入れ替える（${rerollCost} クレジット）`, 'small-btn', () => {
+      save.credits -= rerollCost;
+      refreshShop(save);
+      changed();
+    }, { disabled: save.credits < rerollCost }));
+    box.append(head);
+    const grid = el('div', 'inv-list');
+    if (!save.shop.items.length) grid.append(el('p', 'inv-empty', '売り切れです。次の出撃のあとに入荷します。'));
+    for (const item of save.shop.items) {
+      const price = shopPrice(item);
+      const buy = btn(`買う ${price}`, 'small-btn buy', () => {
+        if (save.credits < price) return;
+        save.credits -= price;
+        save.shop.items = save.shop.items.filter((x) => x !== item);
+        addItems(save, [item]);
+        changed();
+      }, { disabled: save.credits < price });
+      grid.append(card(item, { actions: [buy] }));
+    }
+    box.append(grid);
+  }
+
+  // ---------- 分解・強化 ----------
+  function renderForge(box) {
+    const eq = equippedIds();
+    const head = el('div', 'tab-head');
+    head.append(el('p', 'note', `パーツを選んで、素材で強化（最大 +${UPGRADE.max}）するか、分解して素材にします。装備中のパーツは分解できません。`));
+    const bulk = save.items.filter((it) => !eq.has(it.id) && rarityIndex(it.rarity) <= 1);
+    const bulkGain = bulk.reduce((a, it) => a + dismantleValue(it), 0);
+    const bulkKey = 'bulk';
+    head.append(btn(armed === bulkKey ? `もう一度押すと分解（${bulk.length}個）` : `コモン・アンコモンを一括分解（素材 +${bulkGain}）`, `small-btn${armed === bulkKey ? ' danger' : ''}`, () => {
+      if (armed !== bulkKey) {
+        armed = bulkKey;
+        render();
+        return;
+      }
+      armed = null;
+      const ids = new Set(bulk.map((b) => b.id));
+      save.items = save.items.filter((it) => !ids.has(it.id));
+      save.materials += bulkGain;
+      changed();
+    }, { disabled: !bulk.length }));
+    box.append(head);
+
+    const grid = el('div', 'inv-list');
+    for (const item of [...save.items].sort(byRarity)) {
+      const isEq = eq.has(item.id);
+      const sel = selectedItem === item.id;
+      const actions = [];
+      if (sel) {
+        const cost = upgradeCost(item);
+        actions.push(btn(cost === null ? '最大まで強化済み' : `強化 +${(item.up ?? 0) + 1}（素材 ${cost}）`, 'small-btn', (e) => {
+          e.stopPropagation();
+          if (cost === null || save.materials < cost) return;
+          save.materials -= cost;
+          item.up = (item.up ?? 0) + 1;
+          changed();
+        }, { disabled: cost === null || save.materials < cost }));
+        const key = `dis-${item.id}`;
+        actions.push(btn(isEq ? '装備中' : armed === key ? 'もう一度押すと分解' : `分解（素材 +${dismantleValue(item)}）`, `small-btn${armed === key ? ' danger' : ''}`, (e) => {
+          e.stopPropagation();
+          if (isEq) return;
+          if (armed !== key) {
+            armed = key;
+            render();
+            return;
+          }
+          armed = null;
+          save.materials += dismantleValue(item);
+          save.items = save.items.filter((x) => x !== item);
+          selectedItem = null;
+          changed();
+        }, { disabled: isEq }));
+      }
+      grid.append(card(item, {
+        equipped: isEq,
+        selected: sel,
+        onClick: () => {
+          selectedItem = sel ? null : item.id;
+          armed = null;
+          render();
+        },
+        actions,
+      }));
+    }
+    box.append(grid);
+  }
+
+  // ---------- 機体 ----------
+  function renderFrames(box) {
+    box.append(el('p', 'note', 'コア結晶で新しい機体を解放できます。コア結晶はボスを倒すと1個、ステージをクリアするともう1個手に入ります。'));
+    const grid = el('div', 'frame-list');
+    for (const [key, f] of Object.entries(FRAMES)) {
+      const owned = save.frames.includes(key);
+      const using = save.frame === key;
+      const c = el('div', `frame-card${using ? ' using' : ''}`);
+      c.style.setProperty('--frame', f.palette.B);
+      c.append(el('b', 'frame-name', f.name), el('span', 'frame-desc', f.desc));
+      const stats = [
+        `HP ×${f.hpMul}`,
+        `速さ ×${f.speedMul}`,
+        `積載 ${f.capacity >= 0 ? '+' : ''}${f.capacity}`,
+        `モジュール ${f.modules}つ`,
+      ].join('・');
+      c.append(el('span', 'frame-stats', stats));
+      const sk = SKILLS[f.skill];
+      c.append(el('span', 'frame-skill', `スキル「${sk.name}」${sk.cooldown}秒：${sk.desc}`));
+      if (using) c.append(el('span', 'frame-state', '使用中'));
+      else if (owned) c.append(btn('この機体にする', 'small-btn', () => {
+        save.frame = key;
+        changed();
+      }));
+      else c.append(btn(`解放（コア結晶 ${f.cost}）`, 'small-btn buy', () => {
+        if (save.cores < f.cost) return;
+        save.cores -= f.cost;
+        save.frames.push(key);
+        save.frame = key;
+        changed();
+      }, { disabled: save.cores < f.cost }));
+      grid.append(c);
+    }
+    box.append(grid);
+  }
+
+  // ---------- デバッグ ----------
+  function renderDebug(box) {
+    box.append(el('p', 'note', 'テスト用です。好きなパーツや通貨をすぐに手に入れられます（製品版では隠します）。'));
+    const form = el('div', 'debug-form');
+    const sel = (options, value) => {
+      const s = document.createElement('select');
+      for (const [v, label] of options) {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = label;
+        s.append(o);
+      }
+      s.value = value;
+      return s;
+    };
+    const baseSel = sel([['', 'ランダム'], ...Object.entries(BASES).map(([k, b]) => [k, b.name])], '');
+    const raritySel = sel(RARITIES.map((r) => [r.key, r.name]), 'unique');
+    const lvl = document.createElement('input');
+    lvl.type = 'number';
+    lvl.min = '1';
+    lvl.max = '30';
+    lvl.value = '10';
+    const count = sel([['1', '1個'], ['5', '5個'], ['10', '10個']], '1');
+    const label = (t, input) => {
+      const l = el('label', 'debug-field');
+      l.append(el('small', '', t), input);
+      return l;
+    };
+    const make = (n, rarity, baseKey, ilvl) => {
+      const items = [];
+      for (let i = 0; i < n; i++) items.push(generateItem(Math.random, { ilvl, rarity: rarityIndex(rarity), baseKey: baseKey || undefined }));
+      addItems(save, items);
+      const r = RARITIES[rarityIndex(rarity)];
+      flash(`${r.name}を${n}個入手しました`);
+      changed();
+    };
+    form.append(
+      label('種類', baseSel),
+      label('レアリティ', raritySel),
+      label('アイテムレベル', lvl),
+      label('個数', count),
+      btn('生成', 'small-btn buy', () => make(Number(count.value), raritySel.value, baseSel.value, Math.max(1, Math.min(30, Number(lvl.value) || 1)))),
+    );
+    box.append(form);
+
+    const quick = el('div', 'debug-row');
+    quick.append(
+      btn('ユニーク×5', 'small-btn', () => make(5, 'unique', '', 10)),
+      btn('レジェンダリー×5', 'small-btn', () => make(5, 'legendary', '', 10)),
+      btn('全種類のユニーク', 'small-btn', () => {
+        addItems(save, Object.keys(BASES).map((k) => generateItem(Math.random, { ilvl: 10, rarity: rarityIndex('unique'), baseKey: k })));
+        flash('全種類のユニークを入手しました');
+        changed();
+      }),
+    );
+    box.append(quick);
+
+    const money = el('div', 'debug-row');
+    money.append(
+      btn('クレジット +5000', 'small-btn', () => { save.credits += 5000; changed(); }),
+      btn('素材 +500', 'small-btn', () => { save.materials += 500; changed(); }),
+      btn('コア結晶 +5', 'small-btn', () => { save.cores += 5; changed(); }),
+      btn('機体をすべて解放', 'small-btn', () => { save.frames = Object.keys(FRAMES); changed(); }),
+      btn('ショップを入れ替え（無料）', 'small-btn', () => { refreshShop(save); changed(); }),
+    );
+    box.append(money);
+
+    const danger = el('div', 'debug-row');
+    const key = 'reset';
+    danger.append(
+      btn(armed === key ? 'もう一度押すとすべて消えます' : 'セーブを初期化', `small-btn danger${armed === key ? ' armed' : ''}`, () => {
+        if (armed !== key) {
+          armed = key;
+          render();
+          return;
+        }
+        armed = null;
+        resetSave(save);
+        tab = 'equip';
+        flash('セーブを初期化しました');
+        changed();
+      }),
+    );
+    box.append(danger);
+    const msg = el('p', 'debug-msg');
+    msg.id = 'debug-msg';
+    box.append(msg);
+  }
+
+  let flashText = '';
+  function flash(t) {
+    flashText = t;
+  }
+
+  // ---------- 全体 ----------
+  function render() {
+    const wallet = root.querySelector('#wallet');
+    wallet.replaceChildren(
       ...[
-        ['主武器 毎秒', dps],
-        ['HP', Math.round(lo.maxHp)],
-        ['シールド', Math.round(lo.maxShield)],
-        ['速さ', Math.round(lo.speed)],
-        ['重量', `${lo.weight} / ${Math.round(lo.capacity)}`],
+        ['クレジット', save.credits],
+        ['素材', save.materials],
+        ['コア結晶', save.cores],
       ].map(([k, v]) => {
-        const s = el('span', k === '重量' && lo.overweight ? 'stat over' : 'stat');
-        s.append(el('small', '', k), el('b', '', String(v)));
+        const s = el('span', 'stat');
+        s.append(el('small', '', k), el('b', '', v.toLocaleString()));
         return s;
       }),
     );
-    root.querySelector('#garage-warn').textContent = lo.overweight ? '重量オーバー：移動とジャンプが遅くなっています。脚部を重量脚にするか、軽いパーツにしてください。' : '';
 
-    // 装備枠
-    const eqList = root.querySelector('#equip-list');
-    eqList.replaceChildren(
-      ...SLOTS.map((slot) => {
-        const item = byId.get(save.equipped[slot.key]);
-        const b = el('button', `equip-slot${selected === slot.key ? ' selected' : ''}`);
-        b.type = 'button';
-        b.append(el('small', '', slot.name));
-        if (item) {
-          const d = describeItem(item);
-          const n = el('b', '', d.name);
-          n.style.color = d.rarity.color;
-          b.append(n);
-        } else {
-          b.append(el('b', 'empty', '（なし）'));
-        }
-        b.addEventListener('click', () => {
-          selected = slot.key;
+    const tabs = [
+      ['equip', '装備'],
+      ['shop', 'ショップ'],
+      ['forge', '分解・強化'],
+      ['frames', '機体'],
+      ...(debugOn ? [['debug', 'デバッグ']] : []),
+    ];
+    root.querySelector('#garage-tabs').replaceChildren(
+      ...tabs.map(([key, name]) => {
+        const b = btn(name, `tab${tab === key ? ' active' : ''}`, () => {
+          tab = key;
+          armed = null;
           render();
         });
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(tab === key));
         return b;
       }),
     );
 
-    // 選んだ枠に付けられるパーツ
-    const kind = slotKind(selected);
-    const otherModSlot = selected === 'mod1' ? 'mod2' : selected === 'mod2' ? 'mod1' : null;
-    const rIndex = (it) => RARITIES.findIndex((r) => r.key === it.rarity);
-    const list = save.items
-      .filter((it) => BASES[it.base].kind === kind && it.id !== save.equipped[otherModSlot])
-      .sort((a, b) => rIndex(b) - rIndex(a) || b.ilvl - a.ilvl);
-    const inv = root.querySelector('#inv-list');
-    const cards = list.map((item) =>
-      itemCard(item, {
-        equipped: save.equipped[selected] === item.id,
-        onClick: () => {
-          save.equipped[selected] = item.id;
-          onChange();
-          render();
-        },
-      }),
-    );
-    const canEmpty = ['sub', 'mod1', 'mod2'].includes(selected) && save.equipped[selected];
-    if (canEmpty) {
-      const off = el('button', 'part-card unequip', '外す');
-      off.type = 'button';
-      off.addEventListener('click', () => {
-        save.equipped[selected] = null;
-        onChange();
-        render();
-      });
-      cards.unshift(off);
+    const box = root.querySelector('#garage-content');
+    const scroll = box.querySelector('.inv-list')?.scrollTop ?? 0;
+    box.replaceChildren();
+    box.dataset.tab = tab;
+    ({ equip: renderEquip, shop: renderShop, forge: renderForge, frames: renderFrames, debug: renderDebug })[tab](box);
+    const list = box.querySelector('.inv-list');
+    if (list) list.scrollTop = scroll; // 操作のたびに一覧の先頭へ戻らないように
+    if (flashText && tab === 'debug') {
+      box.querySelector('#debug-msg').textContent = flashText;
+      flashText = '';
     }
-    if (!cards.length) cards.push(el('p', 'inv-empty', 'この枠に付けられるパーツをまだ持っていません。敵を倒すとパーツを落とすことがあります。'));
-    inv.replaceChildren(...cards);
-    root.querySelector('#inv-title').textContent = `${SLOTS.find((s) => s.key === selected).name}の候補（${list.length}）`;
   }
 
   return { render };

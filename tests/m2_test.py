@@ -20,7 +20,7 @@ async def main():
         await pg.click("#slots button >> nth=0"); await pg.wait_for_timeout(100)
         await pg.click("#build-menu button >> text=対地機銃"); await pg.wait_for_timeout(100)
         print("turrets", await g("g.scene.turrets.map(t => t?.type ?? '-')"), "energy", await g("g.scene.energy"))
-        await pg.keyboard.press("KeyE"); await pg.keyboard.press("KeyE"); await pg.wait_for_timeout(100)
+        await pg.keyboard.press("KeyM"); await pg.keyboard.press("KeyM"); await pg.wait_for_timeout(100)
         await pg.click("#slots button >> nth=1"); await pg.click("#build-menu button >> text=対空砲")
         await pg.click("#slots button >> nth=2"); await pg.click("#build-menu button >> text=修理ドローン")
         print("turrets", await g("g.scene.turrets.map(t => t?.type ?? '-')"), "energy", await g("g.scene.energy"))

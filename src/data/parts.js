@@ -9,7 +9,10 @@ export const SLOTS = [
   { key: 'gen', name: 'ジェネレーター' },
   { key: 'mod1', name: 'モジュール1', kind: 'module' },
   { key: 'mod2', name: 'モジュール2', kind: 'module' },
+  { key: 'mod3', name: 'モジュール3', kind: 'module', minModules: 3 }, // 機体によって使える
+  { key: 'mod4', name: 'モジュール4', kind: 'module', minModules: 4 },
 ];
+export const MODULE_SLOTS = ['mod1', 'mod2', 'mod3', 'mod4'];
 export const slotKind = (slotKey) => SLOTS.find((s) => s.key === slotKey)?.kind ?? slotKey;
 
 /** 弾の属性 */
@@ -86,14 +89,17 @@ export const BASES = {
   module: { kind: 'module', name: '拡張モジュール', weight: 3, look: 'module', stats: {}, scale: [], desc: '効果はモジュールごとに違う' },
 };
 
+// レアリティ（6段階）。effects は特殊効果の数、named はユニーク専用の名前が付く
 export const RARITIES = [
-  { key: 'common', name: 'コモン', color: '#e8ecf5', affixes: 0, weight: 55 },
-  { key: 'uncommon', name: 'アンコモン', color: '#5ee08a', affixes: 1, weight: 28 },
-  { key: 'rare', name: 'レア', color: '#5aa8ff', affixes: 2, weight: 12 },
-  { key: 'epic', name: 'エピック', color: '#c27bff', affixes: 3, weight: 4 },
-  { key: 'legendary', name: 'レジェンダリー', color: '#ff9d2e', affixes: 3, weight: 1, unique: true },
+  { key: 'common', name: 'コモン', color: '#e8ecf5', affixes: 0, effects: 0, weight: 55 },
+  { key: 'uncommon', name: 'アンコモン', color: '#5ee08a', affixes: 1, effects: 0, weight: 28 },
+  { key: 'rare', name: 'レア', color: '#5aa8ff', affixes: 2, effects: 0, weight: 12 },
+  { key: 'epic', name: 'エピック', color: '#c27bff', affixes: 3, effects: 0, weight: 4 },
+  { key: 'legendary', name: 'レジェンダリー', color: '#ff9d2e', affixes: 3, effects: 1, weight: 0.8 },
+  { key: 'unique', name: 'ユニーク', color: '#ffe14d', affixes: 4, effects: 2, weight: 0.2, named: true },
 ];
 export const rarityOf = (key) => RARITIES.find((r) => r.key === key) ?? RARITIES[0];
+export const rarityIndex = (key) => Math.max(0, RARITIES.findIndex((r) => r.key === key));
 
 /**
  * ランダム効果。kinds はその効果が付くパーツの種類。値は [最小, 最大]（％の効果は小数）。
@@ -111,19 +117,30 @@ export const AFFIXES = {
   moveSpeed: { label: (v) => `移動速度 +${pct(v)}`, range: [0.05, 0.12], kinds: ['legs', 'module'] },
   boost: { label: (v) => `ブースト量 +${pct(v)}`, range: [0.1, 0.25], kinds: ['gen', 'legs', 'module'] },
   subCooldown: { label: (v) => `副武器の再使用 -${pct(v)}`, range: [0.08, 0.18], kinds: ['sub', 'module'] },
+  skillCooldown: { label: (v) => `スキルの再使用 -${pct(v)}`, range: [0.08, 0.18], kinds: ['gen', 'module'] },
   turretDamage: { label: (v) => `タレット攻撃力 +${pct(v)}`, range: [0.1, 0.2], kinds: ['module', 'gen'] },
   turretRange: { label: (v) => `タレット射程 +${pct(v)}`, range: [0.08, 0.15], kinds: ['module'] },
   energyGain: { label: (v) => `獲得エネルギー +${pct(v)}`, range: [0.1, 0.2], kinds: ['module'] },
+  creditGain: { label: (v) => `獲得クレジット +${pct(v)}`, range: [0.1, 0.25], kinds: ['module'] },
 };
 
-/** レジェンダリーだけが持つ、戦い方が変わる固有効果 */
-export const UNIQUES = {
+/** レジェンダリー以上だけが持つ、戦い方が変わる特殊効果 */
+export const SPECIALS = {
   pierce3: { label: '3発ごとに貫通弾', kinds: ['main'] },
   burst: { label: '命中すると小爆発', kinds: ['main'] },
   shieldOnKill: { label: '撃破するとシールド回復', kinds: ['main', 'sub', 'gen', 'module'] },
   doubleSub: { label: '副武器を2回続けて撃つ', kinds: ['sub'] },
   boostShield: { label: 'ブースト中は被ダメージ半減', kinds: ['legs', 'gen'] },
+  turretBoost: { label: 'タレット攻撃力 +30%', kinds: ['gen', 'module'] },
+  baseGuard: { label: '拠点が受けるダメージ -20%', kinds: ['legs', 'gen', 'module'] },
+  quickSkill: { label: 'スキルの再使用 -30%', kinds: ['gen', 'module', 'legs'] },
 };
+
+// ユニークに付く名前（頭に付ける）
+const EPITHETS = ['轟雷の', '不屈の', '紅蓮の', '蒼穹の', '鋼鉄の', '疾風の', '星砕きの', '夜明けの'];
+
+/** 強化（+1〜+10）。1段ごとに基本性能 +5%、ランダム効果 +3% */
+export const UPGRADE = { max: 10, statPer: 0.05, affixPer: 0.03 };
 
 function pct(v) {
   return `${Math.round(v * 100)}%`;
@@ -136,11 +153,11 @@ let nextId = Date.now() % 1e9;
  * @param rng () => [0,1) の乱数
  * @param opts { ilvl, baseKey?, kind?, minRarity? }
  */
-export function generateItem(rng, { ilvl = 1, baseKey, kind, minRarity = 0, rarityBoost = 0 } = {}) {
+export function generateItem(rng, { ilvl = 1, baseKey, kind, minRarity = 0, rarityBoost = 0, rarity: fixedRarity } = {}) {
   const pool = Object.keys(BASES).filter((k) => !kind || BASES[k].kind === kind);
   const key = baseKey ?? pool[Math.floor(rng() * pool.length)];
   const base = BASES[key];
-  const rarity = rollRarity(rng, minRarity, rarityBoost);
+  const rarity = fixedRarity ?? rollRarity(rng, minRarity, rarityBoost);
   const r = RARITIES[rarity];
   const affixPool = Object.keys(AFFIXES).filter((a) => AFFIXES[a].kinds.includes(base.kind));
   const affixes = {};
@@ -151,12 +168,12 @@ export function generateItem(rng, { ilvl = 1, baseKey, kind, minRarity = 0, rari
     const lvl = 1 + (ilvl - 1) * 0.04; // 高レベルほど少し強い効果
     affixes[a] = round((lo + (hi - lo) * rng()) * lvl);
   }
-  let unique = null;
-  if (r.unique) {
-    const u = Object.keys(UNIQUES).filter((k) => UNIQUES[k].kinds.includes(base.kind));
-    unique = u[Math.floor(rng() * u.length)] ?? null;
-  }
-  return { id: `p${nextId++}`, base: key, rarity: r.key, ilvl, affixes, unique };
+  const effects = [];
+  const sp = Object.keys(SPECIALS).filter((k) => SPECIALS[k].kinds.includes(base.kind));
+  for (let i = 0; i < r.effects && sp.length; i++) effects.push(sp.splice(Math.floor(rng() * sp.length), 1)[0]);
+  const item = { id: `p${nextId++}`, base: key, rarity: r.key, ilvl, affixes, effects, up: 0 };
+  if (r.named) item.epithet = EPITHETS[Math.floor(rng() * EPITHETS.length)];
+  return item;
 }
 
 function rollRarity(rng, min, boost) {
@@ -168,16 +185,25 @@ function rollRarity(rng, min, boost) {
   return 0;
 }
 
-const round = (v) => Math.round(v * 1000) / 1000;
+function round(v) {
+  return Math.round(v * 1000) / 1000;
+}
 
-/** アイテムレベルとレアリティを反映した基本性能 */
+/** アイテムレベル・レアリティ・強化値を反映した基本性能 */
 export function itemStats(item) {
   const base = BASES[item.base];
-  const rIndex = RARITIES.findIndex((r) => r.key === item.rarity);
-  const mul = (1 + 0.06 * (item.ilvl - 1)) * (1 + 0.04 * rIndex);
+  const mul = (1 + 0.06 * (item.ilvl - 1)) * (1 + 0.04 * rarityIndex(item.rarity)) * (1 + UPGRADE.statPer * (item.up ?? 0));
   const out = { ...base.stats };
   for (const k of base.scale) out[k] = round(out[k] * mul);
   return out;
+}
+
+/** 古いセーブのパーツを今の形にそろえる */
+export function normalizeItem(it) {
+  if (!it.effects) it.effects = it.unique ? [it.unique] : [];
+  delete it.unique;
+  it.up ??= 0;
+  return it;
 }
 
 /** 表示用：名前・説明の行 */
@@ -195,17 +221,56 @@ export function describeItem(item) {
   } else if (base.kind === 'gen') {
     lines.push(`ブースト ${Math.round(st.boostMax)}・シールド ${Math.round(st.shield)}`);
   }
-  for (const [a, v] of Object.entries(item.affixes)) lines.push(AFFIXES[a].label(v));
-  if (item.unique) lines.push(`★ ${UNIQUES[item.unique].label}`);
-  return { name: base.name, kind: base.kind, weight: base.weight, desc: base.desc, lines, rarity: rarityOf(item.rarity) };
+  for (const a of Object.keys(item.affixes)) lines.push(AFFIXES[a].label(affixValue(item, a)));
+  for (const e of item.effects ?? []) lines.push(`★ ${SPECIALS[e].label}`);
+  const name = `${item.epithet ?? ''}${base.name}${item.up ? ` +${item.up}` : ''}`;
+  return { name, kind: base.kind, weight: base.weight, desc: base.desc, lines, rarity: rarityOf(item.rarity) };
+}
+
+/** 強化値を反映したランダム効果の値 */
+export function affixValue(item, key) {
+  return round(item.affixes[key] * (1 + UPGRADE.affixPer * (item.up ?? 0)));
+}
+
+// ---------- 経済（分解・強化・ショップ） ----------
+const DISMANTLE_BASE = [2, 5, 12, 30, 70, 150]; // レアリティごとの素材
+const UPGRADE_BASE = [3, 6, 12, 24, 45, 70];
+const PRICE_BASE = [80, 160, 350, 800, 1800, 4000]; // クレジット
+
+/** 分解して得られる素材 */
+export function dismantleValue(item) {
+  return Math.round(DISMANTLE_BASE[rarityIndex(item.rarity)] * (1 + 0.1 * item.ilvl) * (1 + 0.3 * (item.up ?? 0)));
+}
+
+/** 次の強化に必要な素材（最大なら null） */
+export function upgradeCost(item) {
+  const up = item.up ?? 0;
+  if (up >= UPGRADE.max) return null;
+  return Math.round(UPGRADE_BASE[rarityIndex(item.rarity)] * (up + 1) * (1 + 0.05 * item.ilvl));
+}
+
+export function shopPrice(item) {
+  return Math.round((PRICE_BASE[rarityIndex(item.rarity)] * (1 + 0.08 * item.ilvl)) / 10) * 10;
+}
+
+/** ショップの品ぞろえ（ユニークは並ばない） */
+export function generateShop(rng, level, count = 6) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let it;
+    do it = generateItem(rng, { ilvl: Math.max(1, level + Math.floor(rng() * 3) - 1), rarityBoost: 0.5 });
+    while (it.rarity === 'unique');
+    out.push(it);
+  }
+  return out;
 }
 
 /** 初期装備 */
 export function starterLoadout() {
-  const mk = (base) => ({ id: `start-${base}`, base, rarity: 'common', ilvl: 1, affixes: {}, unique: null });
+  const mk = (base) => ({ id: `start-${base}`, base, rarity: 'common', ilvl: 1, affixes: {}, effects: [], up: 0 });
   const items = [mk('mg'), mk('legsStd'), mk('genStd')];
   return {
     items,
-    equipped: { main: items[0].id, sub: null, legs: items[1].id, gen: items[2].id, mod1: null, mod2: null },
+    equipped: { main: items[0].id, sub: null, legs: items[1].id, gen: items[2].id, mod1: null, mod2: null, mod3: null, mod4: null },
   };
 }
