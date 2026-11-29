@@ -31,13 +31,33 @@
       </div>
     </div>
 
-    <button id="btn-pause" type="button" aria-label="一時停止">Ⅱ</button>
+    <button id="btn-pause" type="button" aria-label="一時停止" hidden>Ⅱ</button>
+    <button id="btn-skip" type="button" hidden>すぐ開始 ▶</button>
+
+    <!-- 出撃前の画面 -->
+    <div id="start" class="screen">
+      <div class="panel">
+        <p class="title">MECHA TD</p>
+        <p>右から来る敵ロボットを倒して、左の拠点を守り抜け。</p>
+        <button id="btn-start" class="primary" type="button">出撃</button>
+        <p class="hint" id="start-hint"></p>
+      </div>
+    </div>
+
+    <!-- 勝敗の画面 -->
+    <div id="result" class="screen" hidden>
+      <div class="panel">
+        <p id="result-title" class="title"></p>
+        <table id="result-stats"></table>
+        <button id="btn-retry" class="primary" type="button">もう一度出撃</button>
+      </div>
+    </div>
 
     <div id="overlay" hidden>
       <div class="panel">
         <p id="overlay-title">一時停止中</p>
         <p id="overlay-text"></p>
-        <button id="btn-resume" type="button">再開</button>
+        <button id="btn-resume" class="primary" type="button">再開</button>
       </div>
     </div>
 

@@ -30,6 +30,7 @@ export class Input {
     this.aimActive = false; // 照準を一度でも操作したか
     this.jumpQueued = false;
     this.pauseQueued = false;
+    this.debugQueue = []; // ?debug=1 のときだけ使うキー
     this.touchMode = false;
     this.lastPointerType = 'none';
     this.enabled = true;
@@ -61,6 +62,9 @@ export class Input {
     const j = this.jumpQueued;
     this.jumpQueued = false;
     return j;
+  }
+  consumeDebug() {
+    return this.debugQueue.splice(0);
   }
   consumePause() {
     const p = this.pauseQueued;
@@ -120,6 +124,7 @@ export class Input {
         return;
       }
       if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
+      if (['KeyN', 'KeyK'].includes(e.code) && !e.repeat) this.debugQueue.push(e.code);
       if (!this.enabled) return;
       if (JUMP_KEYS.includes(e.code) && !e.repeat) this.jumpQueued = true;
       this.keys.add(e.code);
@@ -133,7 +138,7 @@ export class Input {
       this.lastPointerType = e.pointerType;
       if (e.pointerType === 'touch' && !this.touchMode) this.setTouchMode(true);
       if (!this.enabled) return;
-      if (e.target.closest('#touch-ui, #btn-pause, #overlay')) return;
+      if (e.target.closest('#touch-ui, #btn-pause, #btn-skip, #overlay, .screen')) return;
       if (e.pointerType === 'mouse') {
         this.#setAim(e.clientX, e.clientY);
         return;
@@ -145,7 +150,7 @@ export class Input {
     });
     addEventListener('pointermove', (e) => {
       if (!this.enabled) return;
-      if (e.pointerType === 'mouse' && e.target.closest('#touch-ui, #btn-pause, #overlay') === null) {
+      if (e.pointerType === 'mouse' && e.target.closest('#touch-ui, #btn-pause, #btn-skip, #overlay, .screen') === null) {
         this.#setAim(e.clientX, e.clientY);
       } else if (e.pointerId === this.aimPointer) {
         this.#setAim(e.clientX, e.clientY);

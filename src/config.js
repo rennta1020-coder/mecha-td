@@ -7,6 +7,7 @@ export const GROUND_Y = 205; // 地面の高さ
 export const BASE = {
   x: 0,
   width: 30, // 左端の拠点の幅
+  maxHp: 100,
 };
 
 export const PLAYER = {
@@ -43,6 +44,25 @@ export const WEAPON = {
   bulletSpeed: 380,
   damage: 1,
   range: 460,
+};
+
+export const ENEMY = {
+  walker: {
+    hp: 8,
+    speed: 20, // ドット/秒
+    damage: 4, // 拠点への1回の攻撃
+    attackInterval: 1.5, // 攻撃の間隔（秒）
+    windup: 0.4, // 攻撃前の予告（秒）
+    width: 14,
+    height: 13,
+    reward: 10, // 撃破時のクレジット（M4で使用）
+  },
+};
+
+export const WAVE = {
+  firstPrep: 5, // 最初のウェーブまでの準備時間（秒）
+  prep: 10, // ウェーブ間の準備時間（秒）
+  spawnX: 492, // 出現位置（画面右端の少し外）
 };
 
 export const STEP = 1 / 60; // 固定更新の間隔
