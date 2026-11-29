@@ -257,7 +257,7 @@ export function createGarage(root, save, onChange, { debug = false } = {}) {
 
   // ---------- 機体 ----------
   function renderFrames(box) {
-    box.append(el('p', 'note', 'コア結晶で新しい機体を解放できます。コア結晶はボスを倒すと1個、作戦を成功させるともう1個手に入ります。名前付きの機体は、決められた脅威レベルをクリアすると解放できるようになります。'));
+    box.append(el('p', 'note', 'コア結晶で新しい機体を解放できます。コア結晶は、作戦を成功させると2個（ボス撃破で1個＋成功報酬1個）手に入ります。ほかに、エリートがときどき落とすほか、一部のイベントでも手に入ります。名前付きの機体は、決められた脅威レベルをクリアすると解放できるようになります。'));
     const grid = el('div', 'frame-list');
     for (const [key, f] of Object.entries(FRAMES)) {
       const owned = save.frames.includes(key);
