@@ -382,8 +382,12 @@ function pickWeighted(rng, table) {
   return entries[0][0];
 }
 
+// レア度の補正の効き方：上のレア度ほど大きく伸びる（重み × (1 + 補正) ^ この値）
+// 脅威レベルが高いほど、レジェンダリー・ユニークが目に見えて出やすくなる
+export const RARITY_BOOST_POWER = [0, 0, 1, 1.5, 2, 2.5];
+
 function rollRarity(rng, min, boost) {
-  const ws = RARITIES.map((r, i) => (i < min ? 0 : r.weight * (i >= 2 ? 1 + boost : 1)));
+  const ws = RARITIES.map((r, i) => (i < min ? 0 : r.weight * (1 + boost) ** RARITY_BOOST_POWER[i]));
   let x = rng() * ws.reduce((a, b) => a + b, 0);
   for (let i = 0; i < ws.length; i++) {
     if ((x -= ws.at(i)) < 0) return i;
