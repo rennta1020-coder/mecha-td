@@ -1,4 +1,4 @@
-# M1：戦闘の流れ（開始→ウェーブ→勝利/敗北→再出撃）とバランスの確認
+# M1：戦闘の流れ（開始→ウェーブ→勝利/敗北→再出撃）
 import asyncio, os
 from playwright.async_api import async_playwright
 URL = "http://localhost:8765/"
@@ -50,7 +50,7 @@ async def main():
         await pg.wait_for_timeout(1500)
         print("wave1 kills", await g("g.scene.stats.kills"), "enemies", await g("g.scene.enemies.length"))
         await pg.screenshot(path=f"{OUT}/m1_battle.png")
-        for _ in range(12):  # デバッグキー N でウェーブを進める
+        for _ in range(24):  # デバッグキー N でウェーブを進める
             st = await g("g.scene.state")
             if st in ("won", "lost"): break
             await pg.keyboard.press("KeyN"); await pg.wait_for_timeout(250)
@@ -63,11 +63,7 @@ async def main():
         print("after K:", await g("g.scene.state"), await pg.text_content("#result-title"))
         await pg.screenshot(path=f"{OUT}/m1_lost.png")
 
-        # バランス：早回し
-        for mode in ("bot", "human", "human", "none"):
-            await pg.goto(URL); await pg.wait_for_timeout(300)
-            r = await pg.evaluate(SIM, mode)
-            print(f"SIM {mode}: {r}")
+        # バランスの確認は tests/balance.py へ移動
 
         # iPhone（縦向き＝回転表示）
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, user_agent=UA)

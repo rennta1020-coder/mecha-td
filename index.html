@@ -32,7 +32,16 @@
     </div>
 
     <button id="btn-pause" type="button" aria-label="一時停止" hidden>Ⅱ</button>
-    <button id="btn-skip" type="button" hidden>すぐ開始 ▶</button>
+
+    <!-- 防衛準備：次のウェーブの予告と支援タレットの設置 -->
+    <div id="prep-ui" hidden>
+      <p id="prep-preview"></p>
+      <div id="build-menu" hidden></div>
+      <div class="prep-row">
+        <div id="slots"></div>
+        <button id="btn-skip" type="button">すぐ開始 ▶</button>
+      </div>
+    </div>
 
     <!-- 出撃前の画面 -->
     <div id="start" class="screen">

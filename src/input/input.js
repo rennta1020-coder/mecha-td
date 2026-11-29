@@ -124,7 +124,7 @@ export class Input {
         return;
       }
       if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
-      if (['KeyN', 'KeyK'].includes(e.code) && !e.repeat) this.debugQueue.push(e.code);
+      if (['KeyN', 'KeyK', 'KeyE'].includes(e.code) && !e.repeat) this.debugQueue.push(e.code);
       if (!this.enabled) return;
       if (JUMP_KEYS.includes(e.code) && !e.repeat) this.jumpQueued = true;
       this.keys.add(e.code);
@@ -138,7 +138,7 @@ export class Input {
       this.lastPointerType = e.pointerType;
       if (e.pointerType === 'touch' && !this.touchMode) this.setTouchMode(true);
       if (!this.enabled) return;
-      if (e.target.closest('#touch-ui, #btn-pause, #btn-skip, #overlay, .screen')) return;
+      if (e.target.closest('#touch-ui, #btn-pause, #prep-ui, #overlay, .screen')) return;
       if (e.pointerType === 'mouse') {
         this.#setAim(e.clientX, e.clientY);
         return;
@@ -150,7 +150,7 @@ export class Input {
     });
     addEventListener('pointermove', (e) => {
       if (!this.enabled) return;
-      if (e.pointerType === 'mouse' && e.target.closest('#touch-ui, #btn-pause, #btn-skip, #overlay, .screen') === null) {
+      if (e.pointerType === 'mouse' && e.target.closest('#touch-ui, #btn-pause, #prep-ui, #overlay, .screen') === null) {
         this.#setAim(e.clientX, e.clientY);
       } else if (e.pointerId === this.aimPointer) {
         this.#setAim(e.clientX, e.clientY);

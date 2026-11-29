@@ -5,6 +5,8 @@ import { loadSprites } from './gfx/sprites.js';
 import { TestRange } from './game/testRange.js';
 import { Battle } from './game/battle.js';
 import { STAGE1 } from './data/stage1.js';
+import { ENEMY_NAMES } from './game/enemies.js';
+import { TURRET } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -73,7 +75,13 @@ function newBattle() {
 }
 
 function onBattleEvent(type, info) {
-  $('btn-skip').hidden = type !== 'prep';
+  $('prep-ui').hidden = type !== 'prep';
+  if (type === 'prep') {
+    selectedSlot = null;
+    const list = info.preview.map((p) => `${ENEMY_NAMES[p.type]}×${p.count}`).join('、');
+    $('prep-preview').textContent = `次のウェーブ：${list}`;
+    renderPrep();
+  }
   if (type === 'won' || type === 'lost') {
     $('btn-pause').hidden = true;
     // 爆発を少し見せてから結果を出す
@@ -91,6 +99,7 @@ function showResult(r) {
     ['到達ウェーブ', `${r.wave} / ${r.total}`],
     ['撃破数', `${r.kills}`],
     ['拠点の残りHP', `${Math.ceil(r.baseHp)}`],
+    ['自機の撃破された回数', `${r.deaths}`],
     ['命中率', `${Math.round(r.accuracy * 100)}%`],
     ['時間', `${min}:${sec}`],
   ];
@@ -115,6 +124,7 @@ function startBattle() {
   $('start').hidden = true;
   $('result').hidden = true;
   $('btn-pause').hidden = false;
+  $('prep-ui').hidden = true;
   input.reset();
   scene.start();
 }
@@ -122,6 +132,61 @@ function startBattle() {
 $('btn-start').addEventListener('click', startBattle);
 $('btn-retry').addEventListener('click', startBattle);
 $('btn-skip').addEventListener('click', () => scene.skipPrep?.());
+
+// ---------- 防衛準備：支援タレットの設置 ----------
+let selectedSlot = null;
+
+function button(label, sub, onClick, { disabled = false, selected = false } = {}) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  if (sub) {
+    const span = document.createElement('span');
+    span.className = 'sub';
+    span.textContent = sub;
+    b.append(span);
+  }
+  b.disabled = disabled;
+  if (selected) b.classList.add('selected');
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function renderPrep() {
+  if (RANGE_MODE) return;
+  $('slots').replaceChildren(
+    ...TURRET.slots.map((_, i) => {
+      const t = scene.turrets[i];
+      return button(`スロット${i + 1}`, t ? t.def.name : '空き', () => {
+        selectedSlot = selectedSlot === i ? null : i;
+        renderPrep();
+      }, { selected: selectedSlot === i });
+    }),
+  );
+  const rep = TURRET.baseRepair;
+  $('slots').append(
+    button('拠点修理', `+${rep.amount} / EN ${rep.cost}`, () => { scene.repairBase(); renderPrep(); }, { disabled: !scene.canRepairBase() }),
+  );
+  const menu = $('build-menu');
+  menu.hidden = selectedSlot === null;
+  if (selectedSlot === null) return;
+  const slot = selectedSlot;
+  const t = scene.turrets[slot];
+  const items = [];
+  if (t) {
+    const refund = Math.floor(t.def.cost * TURRET.refundRate);
+    items.push(button(`撤去`, `EN +${refund}`, () => { scene.removeTurret(slot); renderPrep(); }));
+  } else {
+    for (const [type, def] of Object.entries(TURRET.types)) {
+      items.push(button(def.name, `EN ${def.cost}`, () => {
+        if (scene.build(slot, type)) selectedSlot = null;
+        renderPrep();
+      }, { disabled: !scene.canBuild(slot, type) }));
+    }
+  }
+  items.push(button('閉じる', `残り EN ${scene.energy}`, () => { selectedSlot = null; renderPrep(); }));
+  menu.replaceChildren(...items);
+}
 $('start-hint').textContent = input.touchMode
   ? '左下で移動、画面タップで照準、右下でジャンプ・ブースト。射撃は自動です。'
   : 'A / D で移動、マウスで照準、Space でジャンプ、Shift でブースト。射撃は自動です。';
@@ -211,6 +276,7 @@ function debugKey(key) {
     }
   }
   if (key === 'KeyK' && inBattle()) scene.baseHp = 0;
+  if (key === 'KeyE' && inBattle()) { scene.energy += 100; renderPrep(); }
 }
 
 function renderDebug() {
@@ -221,8 +287,8 @@ function renderDebug() {
     `moveX ${input.moveX}  jump ${input.jumpHeld}  boost ${input.boostHeld}`,
     `aim ${input.aim.x.toFixed(0)},${input.aim.y.toFixed(0)}  deg ${p.aimDeg.toFixed(0)}`,
     `player ${p.x.toFixed(0)},${p.y.toFixed(0)}  ground ${p.onGround}  energy ${p.boostEnergy.toFixed(0)}`,
-    `state ${scene.state ?? 'range'}  enemies ${scene.enemies?.length ?? '-'}  bullets ${scene.bullets.length}`,
-    RANGE_MODE ? '' : 'keys: N = wave clear / K = base destroy',
+    `state ${scene.state ?? 'range'}  enemies ${scene.enemies?.length ?? '-'}  bullets ${scene.bullets.length}  shots ${scene.enemyShots?.length ?? '-'}`,
+    RANGE_MODE ? '' : 'keys: N = wave clear / K = base destroy / E = +100 energy',
   ].join('\n');
 }
 
