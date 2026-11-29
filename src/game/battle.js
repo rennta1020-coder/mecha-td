@@ -42,9 +42,13 @@ export class Battle {
     this.enemyShots = []; // 敵の弾（ミサイル・砲弾・爆弾など）
     this.enemies = [];
     this.turrets = [null, null, null];
+    // 研究で増える：タレットの強化上限と、使えるタレットの種類
+    this.turretMaxLevel = Math.min(TURRET.maxLevelCap, opts.turretMaxLevel ?? TURRET.maxLevel);
+    this.turretResearch = opts.turretTypes ?? 0;
     (opts.turrets ?? []).forEach((t, i) => {
       if (!t) return;
       const tu = new Turret(t.type, i);
+      tu.maxLevel = Math.max(this.turretMaxLevel, t.level);
       tu.level = t.level;
       tu.spent = t.spent;
       this.turrets[i] = tu;
@@ -109,7 +113,13 @@ export class Battle {
   }
 
   // ---------- 支援タレット ----------
+  /** 研究で解放済みのタレットか */
+  turretUnlocked(type) {
+    return (TURRET.types[type].research ?? 0) <= this.turretResearch;
+  }
+
   canBuild(slot, type) {
+    if (!this.turretUnlocked(type)) return false;
     if (type === 'barrier' && this.turrets.some((t) => t?.type === 'barrier')) return false; // バリアは1基まで
     return this.state === 'prep' && !this.turrets[slot] && this.energy >= TURRET.types[type].cost;
   }
@@ -118,6 +128,7 @@ export class Battle {
     if (!this.canBuild(slot, type)) return false;
     this.energy -= TURRET.types[type].cost;
     this.turrets[slot] = new Turret(type, slot);
+    this.turrets[slot].maxLevel = this.turretMaxLevel;
     this.fx.spark(TURRET.slots[slot], GROUND_Y - 6, 8, '#9cc8ff');
     sound.play('build');
     return true;
@@ -702,6 +713,12 @@ export class Battle {
     this.pickups = this.pickups.filter((pk) => !pk.done);
   }
 
+  /** 爆発のダメージ計算。自機の弾は装備の補正込み、タレットの弾は属性の相性だけ */
+  #splashCalc(b) {
+    if (b.fromPlayer) return (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en);
+    return (dmg) => (cls) => dmg * (ATTR_MUL[b.attr]?.[cls] ?? 1);
+  }
+
   /** 自機の弾が敵に与えるダメージ（属性・装備の補正・クリティカル込み） */
   #playerCalc(b, e) {
     const lo = this.lo;
@@ -879,7 +896,7 @@ export class Battle {
         if (b.splash) {
           // 副武器：当たった場所で爆発
           b.life = 0;
-          const hits = this.explodeAt(b.x, b.y, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
+          const hits = this.explodeAt(b.x, b.y, b.splash, b.damage, this.#splashCalc(b), b.slow);
           if (b.fromPlayer) for (const en of hits) this.#onPlayerHit(en, b, en.x, en.y, true);
           this.#blastFx(b);
           break;
@@ -926,7 +943,7 @@ export class Battle {
       if (b.life > 0 && b.y >= GROUND_Y) {
         b.life = 0;
         if (b.splash) {
-          const hits = this.explodeAt(b.x, GROUND_Y - 2, b.splash, b.damage, (dmg, en) => this.#playerCalc({ ...b, damage: dmg }, en), b.slow);
+          const hits = this.explodeAt(b.x, GROUND_Y - 2, b.splash, b.damage, this.#splashCalc(b), b.slow);
           if (b.fromPlayer) for (const en of hits) this.#onPlayerHit(en, b, en.x, en.y, true);
           this.#blastFx(b);
         } else this.fx.spark(b.x, GROUND_Y, 2, '#a5adbd');
