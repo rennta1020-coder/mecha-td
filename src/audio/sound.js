@@ -17,30 +17,68 @@ class Sound {
     this.wanted = null; // unlock 前に頼まれた BGM
   }
 
-  /** 最初のタップ・クリック・キー入力で呼ぶ（2回目以降は何もしない） */
+  /**
+   * 音を鳴らせる状態にする。iPhone の Safari は「指を離した瞬間」「ボタンを押し終えた瞬間」「キーを押した瞬間」の中でしか
+   * 音の再生を許さないので、そのイベント（touchend・pointerup・click・keydown）の中から呼ぶ。
+   * 何度呼んでもよい：再生中でなければ（一時停止 suspended・中断 interrupted のどちらでも）再開を試みる。
+   */
   unlock() {
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
-      // 効果音と BGM は別々に音量を変えられるように
-      this.sfxBus = this.ctx.createGain();
-      this.bgmBus = this.ctx.createGain();
-      // 効果音が重なっても割れないように軽く圧縮
-      const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.ratio.value = 6;
-      this.sfxBus.connect(comp).connect(this.master);
-      this.bgmBus.connect(this.master);
-      this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
-      const d = this.noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.#applyVolume();
-      if (this.wanted) this.music(this.wanted);
+    try {
+      if (!this.ctx) this.#create();
+      if (!this.ctx) return;
+      if (this.ctx.state !== 'running') {
+        const p = this.ctx.resume();
+        if (p && p.catch) p.catch(() => {}); // 許可されなかったときは、次の操作でもう一度試す
+        // iPhone では、許可された操作の中で実際に音を1つ鳴らすと確実に動き出す（無音のごく短い音）
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+        src.connect(this.ctx.destination);
+        src.start(0);
+      }
+      this.lastError = '';
+    } catch (e) {
+      // 準備に失敗しても、ゲームは止めない。次の操作でもう一度最初から作り直す
+      this.lastError = String(e?.message ?? e);
+      this.ctx = null;
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  #create() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) {
+      this.lastError = 'この端末は Web Audio に対応していません';
+      return;
+    }
+    const ctx = new AC();
+    const master = ctx.createGain();
+    master.connect(ctx.destination);
+    // 効果音と BGM は別々に音量を変えられるように
+    const sfxBus = ctx.createGain();
+    const bgmBus = ctx.createGain();
+    // 効果音が重なっても割れないように軽く圧縮
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    sfxBus.connect(comp).connect(master);
+    bgmBus.connect(master);
+    const noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // すべて作り終えてから使い始める（途中で失敗したら、中途半端な状態を残さない）
+    Object.assign(this, { ctx, master, sfxBus, bgmBus, noiseBuf });
+    this.voices = 0;
+    this.#applyVolume();
+    if (this.wanted) {
+      const w = this.wanted;
+      this.track = null;
+      this.music(w);
+    }
+  }
+
+  /** 音の状態（デバッグ表示用） */
+  get status() {
+    if (!this.ctx) return this.lastError ? `エラー: ${this.lastError}` : '未開始（画面をタップすると開始）';
+    return `${this.ctx.state}${this.lastError ? ` / エラー: ${this.lastError}` : ''} / 音数 ${this.voices} / BGM ${this.track?.name ?? 'なし'}`;
   }
 
   get ready() {
@@ -62,11 +100,18 @@ class Sound {
     this.bgmBus.gain.value = this.settings.bgm ** 2 * 0.55;
   }
 
-  /** タブを隠したら止め、戻ったら再開する */
+  /**
+   * タブやアプリが隠れたら音量を0に、戻ったら元に戻す。
+   * 以前は音の仕組みごと止めて（suspend）いたが、iPhone ではそのまま「中断」状態になって戻らないことがあるため、
+   * 止めずに音量だけ下げる。戻ったときに止まっていたら、次のタップの unlock() で再開する。
+   */
   suspend(on) {
     if (!this.ctx) return;
-    if (on) this.ctx.suspend();
-    else this.ctx.resume();
+    try {
+      this.master.gain.cancelScheduledValues(0);
+      this.master.gain.value = on ? 0 : 1;
+      if (!on && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    } catch {}
   }
 
   // ---------- 音の部品 ----------
@@ -118,7 +163,11 @@ class Sound {
     if (this.voices > 48 && !IMPORTANT.has(name)) return;
     this.last[name] = now;
     const fn = SFX[name];
-    if (fn) fn(this, opts);
+    try {
+      if (fn) fn(this, opts);
+    } catch (e) {
+      this.lastError = String(e?.message ?? e);
+    }
   }
 
   // SFX 定義から使う
