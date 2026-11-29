@@ -728,7 +728,8 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- 音 ----------
 // iPhone は画面に触れた瞬間にしか音を出せないので、最初の操作で音を有効にする
-for (const ev of ['pointerdown', 'touchend', 'keydown', 'click']) addEventListener(ev, () => sound.unlock(), { capture: true, passive: true });
+// 「指を離した」「押し終えた」「キーを押した」瞬間だけが、iPhone で音を許可されるタイミング（指を置いた瞬間 pointerdown は不可）
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, () => sound.unlock(), { capture: true, passive: true });
 // ボタンを押したときの小さな音
 document.addEventListener('click', (e) => {
   const btn = e.target.closest?.('button');
@@ -834,6 +835,7 @@ function renderDebug() {
   const p = scene.player;
   $('debug').textContent = [
     `FPS ${fps}  scale x${scale}  dpr ${devicePixelRatio}`,
+    `音: ${sound.status}`,
     `viewport ${innerWidth}x${innerHeight}  touch ${input.touchMode}  rotated ${rotated}`,
     `moveX ${input.moveX}  jump ${input.jumpHeld}  boost ${input.boostHeld}`,
     `aim ${input.aim.x.toFixed(0)},${input.aim.y.toFixed(0)}  deg ${p.aimDeg.toFixed(0)}`,
