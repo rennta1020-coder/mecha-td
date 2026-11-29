@@ -1,4 +1,5 @@
 // 自機：横移動・ジャンプ・ブースト・照準・自動射撃。性能は装備（loadout）で決まる
+import { rainbow } from './effects.js';
 import { GROUND_Y, PLAYER, AIM } from '../config.js';
 import { ATTRS } from '../data/parts.js';
 
@@ -46,6 +47,7 @@ export class Player {
     if (this.dead || this.invuln > 0) return false;
     if (this.lo.dodge && Math.random() < this.lo.dodge) {
       this.dodged = 0.3; // 回避（MISS 表示用）
+      if (this.lo.uniques.has('dodgeCounter')) this.counterShots = 3;
       return false;
     }
     if (this.lo.armor) dmg = Math.max(1, dmg - this.lo.armor);
@@ -55,6 +57,14 @@ export class Player {
     this.hp -= dmg - absorbed;
     this.shieldDelay = PLAYER.shieldRegenDelay;
     this.hurtFlash = 0.1;
+    if (this.hp <= 0 && this.lo.uniques.has('secondWind') && !this.secondWindUsed) {
+      // 戦闘ごとに1度だけ踏みとどまる
+      this.secondWindUsed = true;
+      this.hp = 1;
+      this.invuln = 1.5;
+      this.endured = 0.6;
+      return false;
+    }
     if (this.hp <= 0) {
       this.hp = 0;
       this.dead = true;
@@ -170,6 +180,7 @@ export class Player {
       this.vy = Math.max(0, this.vy);
     }
     if (this.y >= GROUND_Y) {
+      if (!this.onGround && this.vy > 160) this.landed = this.vy; // 着地の衝撃（衝撃波の固有効果用）
       this.y = GROUND_Y;
       this.vy = 0;
       this.onGround = true;
@@ -186,7 +197,7 @@ export class Player {
 
     // 自動射撃（主武器）。近接武器は届く範囲に敵がいるときだけ振る
     const w = lo.main;
-    const interval = w.interval / (this.buffs?.overdrive > 0 ? 2 : 1);
+    const interval = w.interval / (this.buffs?.overdrive > 0 ? 2 : 1) / (this.buffs?.frenzy > 0 ? 1.4 : 1);
     this.fireTimer = Math.max(canFire ? -1 : 0, this.fireTimer - dt);
     if (this.burstLeft > 0) {
       // アサルトライフルの連射の続き
@@ -229,10 +240,11 @@ export class Player {
       fire({
         x: m.x, y: m.y, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed,
         damage: w.damage, attr: w.attr, life, maxLife: life, pierce, look: w.look, splash: w.splash,
-        fromPlayer: true, color: ATTRS[w.attr].color,
+        fromPlayer: true, color: ATTRS[w.attr].color, main: true, rarity: lo.mainRarity ?? 0,
       });
     }
     this.recoil = 1;
+    this.muzzleFlash = 0.06 + (lo.mainRarity ?? 0) * 0.012;
   }
 
   draw(ctx, sprites, t) {
@@ -373,6 +385,21 @@ export class Player {
     ctx.translate(2, Math.round(this.y - 14) + bob);
     ctx.rotate(-a);
     drawWeapon(ctx, look.main, back, this.swing ?? 0, t);
+    const rr = this.lo.mainRarity ?? 0;
+    if (rr >= 4) {
+      // レジェンダリー：銃身に脈打つ橙の光。ユニーク：虹色の光が根元から先へ流れる
+      for (let i = 0; i < 14; i++) {
+        if (rr === 4) {
+          ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 8 - i * 0.5);
+          ctx.fillStyle = '#ff9d2e';
+        } else {
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = rainbow(t * 1.5 - i / 14);
+        }
+        ctx.fillRect(i - back, -1, 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
     ctx.restore();
   }
